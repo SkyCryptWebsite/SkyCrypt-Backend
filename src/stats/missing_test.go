@@ -60,3 +60,33 @@ func TestGetMissingListsUnownedAccessories(t *testing.T) {
 		t.Fatalf("missing item = %#v", item)
 	}
 }
+
+func TestAddMissingDataSortsByCoinsPerMagicalPower(t *testing.T) {
+	accessories := []models.ProcessedItem{
+		{Id: "UNPRICED", Rarity: "mythic"},
+		{Id: "PRICEY_COMMON", Rarity: "common"},
+		{Id: "CHEAP_PER_MP", Rarity: "legendary"},
+		{Id: "CHEAPEST_TOTAL", Rarity: "common"},
+	}
+	prices := map[string]float64{
+		"PRICEY_COMMON":  300_000,
+		"CHEAP_PER_MP":   800_000,
+		"CHEAPEST_TOTAL": 30_000,
+	}
+	addMissingDataToTheAccessory(&accessories, prices)
+
+	want := []string{"CHEAPEST_TOTAL", "CHEAP_PER_MP", "PRICEY_COMMON", "UNPRICED"}
+	for i, id := range want {
+		if accessories[i].Id != id {
+			t.Fatalf("order = %v, want %v", accessoryIds(accessories), want)
+		}
+	}
+}
+
+func accessoryIds(items []models.ProcessedItem) []string {
+	ids := make([]string, len(items))
+	for i, item := range items {
+		ids[i] = item.Id
+	}
+	return ids
+}
