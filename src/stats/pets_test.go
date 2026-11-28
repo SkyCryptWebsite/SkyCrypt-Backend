@@ -55,3 +55,21 @@ func TestActivePetStatsMatchesGetPets(t *testing.T) {
 		t.Error("expected no pets")
 	}
 }
+
+func TestApplyPetRaritySupremeIsMythic(t *testing.T) {
+	tests := []struct {
+		rarity, heldItem, want string
+	}{
+		{"SUPREME", "", "MYTHIC"},
+		{"supreme", "", "MYTHIC"},
+		{"MYTHIC", "", "MYTHIC"},
+		{"LEGENDARY", "PET_ITEM_TIER_BOOST", "mythic"},
+	}
+	for _, test := range tests {
+		pet := skycrypttypes.Pet{Rarity: test.rarity, HeldItem: test.heldItem}
+		applyPetRarity(&pet)
+		if pet.Rarity != test.want {
+			t.Errorf("%s + %q: rarity %q, want %q", test.rarity, test.heldItem, pet.Rarity, test.want)
+		}
+	}
+}

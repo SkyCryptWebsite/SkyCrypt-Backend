@@ -208,7 +208,7 @@ func getProfilePets(userProfile *skycrypttypes.Member, pets *[]skycrypttypes.Pet
 			continue
 		}
 
-		applyTierBoost(&pet)
+		applyPetRarity(&pet)
 
 		outputPet := models.ProcessedPet{
 			Type:      pet.Type,
@@ -354,7 +354,12 @@ func getProfilePets(userProfile *skycrypttypes.Member, pets *[]skycrypttypes.Pet
 	return output
 }
 
-func applyTierBoost(pet *skycrypttypes.Pet) {
+// applyPetRarity sets the rarity a pet shows with, counting a Tier Boost. Hypixel sends some Mythic pets, such as
+// Jerry, as "SUPREME".
+func applyPetRarity(pet *skycrypttypes.Pet) {
+	if strings.EqualFold(pet.Rarity, "SUPREME") {
+		pet.Rarity = "MYTHIC"
+	}
 	if pet.HeldItem == "PET_ITEM_TIER_BOOST" {
 		pet.Rarity = constants.RARITIES[slices.Index(constants.RARITIES, strings.ToLower(pet.Rarity))+1]
 	}
@@ -381,7 +386,7 @@ func getActivePetStats(userProfile *skycrypttypes.Member) (activeStats map[strin
 		if pet.Active {
 			activePets = append(activePets, pet)
 		}
-		applyTierBoost(&pet)
+		applyPetRarity(&pet)
 		scorePets = append(scorePets, models.ProcessedPet{Type: pet.Type, Rarity: pet.Rarity, Level: getPetLevel(pet)})
 	}
 	if len(scorePets) == 0 {
