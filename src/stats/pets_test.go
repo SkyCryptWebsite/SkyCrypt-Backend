@@ -56,20 +56,31 @@ func TestActivePetStatsMatchesGetPets(t *testing.T) {
 	}
 }
 
-func TestApplyPetRaritySupremeIsMythic(t *testing.T) {
+// Needs a NEU checkout, like TestActivePetStatsMatchesGetPets.
+func TestApplyPetRarityCapsAtNEUMaxRarity(t *testing.T) {
+	root := os.Getenv("NEU_REPO_ROOT")
+	if root == "" {
+		t.Skip("NEU_REPO_ROOT not set")
+	}
+	t.Chdir(root)
+	if err := notenoughupdates.ParseNEURepository(); err != nil {
+		t.Fatal(err)
+	}
+
 	tests := []struct {
-		rarity, heldItem, want string
+		petType, rarity, heldItem, want string
 	}{
-		{"SUPREME", "", "MYTHIC"},
-		{"supreme", "", "MYTHIC"},
-		{"MYTHIC", "", "MYTHIC"},
-		{"LEGENDARY", "PET_ITEM_TIER_BOOST", "mythic"},
+		{"JERRY", "SUPREME", "", "MYTHIC"},
+		{"JERRY", "MYTHIC", "", "MYTHIC"},
+		{"JERRY", "LEGENDARY", "", "LEGENDARY"},
+		{"BEE", "EPIC", "PET_ITEM_TIER_BOOST", "legendary"},
+		{"NOT_A_PET", "SUPREME", "", "SUPREME"},
 	}
 	for _, test := range tests {
-		pet := skycrypttypes.Pet{Rarity: test.rarity, HeldItem: test.heldItem}
+		pet := skycrypttypes.Pet{Type: test.petType, Rarity: test.rarity, HeldItem: test.heldItem}
 		applyPetRarity(&pet)
 		if pet.Rarity != test.want {
-			t.Errorf("%s + %q: rarity %q, want %q", test.rarity, test.heldItem, pet.Rarity, test.want)
+			t.Errorf("%s %s + %q: rarity %q, want %q", test.petType, test.rarity, test.heldItem, pet.Rarity, test.want)
 		}
 	}
 }
