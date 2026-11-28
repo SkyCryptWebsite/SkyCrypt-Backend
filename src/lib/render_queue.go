@@ -11,6 +11,7 @@ import (
 
 	"skycrypt/src/db"
 
+	"github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/imagecache"
 	"github.com/gofiber/fiber/v3"
 	"github.com/redis/go-redis/v9"
 )
@@ -54,9 +55,13 @@ type renderResult struct {
 // renderInMaster reports whether this process hands live renders to the prefork master.
 var renderInMaster = fiber.IsChild
 
+// renderJobKey includes the renderer's cache version: a renderer upgrade that bumps it wipes cache/rendered, so a
+// result kept from before would point at a deleted file.
 func renderJobKey(payload []byte) string {
-	sum := sha256.Sum256(payload)
-	return hex.EncodeToString(sum[:16])
+	hash := sha256.New()
+	hash.Write([]byte(imagecache.CacheFormatVersion + "|"))
+	hash.Write(payload)
+	return hex.EncodeToString(hash.Sum(nil)[:16])
 }
 
 // queuedRuntimeRender returns the master's render of input once it is done, and queues it otherwise.

@@ -65,6 +65,16 @@ func getMaxPetIds() map[string]int {
 	return maxPetIds
 }
 
+// petMaxRarity returns the index in constants.RARITIES of the highest rarity NEU lists for petType. ok is false for a
+// pet NEU doesn't know.
+func petMaxRarity(petType string) (int, bool) {
+	maxRarity := -1
+	for rarity := range notenoughupdates.Constants().PetNums[petType] {
+		maxRarity = max(maxRarity, slices.Index(constants.RARITIES, strings.ToLower(rarity)))
+	}
+	return maxRarity, maxRarity >= 0
+}
+
 func getPetLevel(pet skycrypttypes.Pet) models.PetLevel {
 	petData := notenoughupdates.Constants().Pets
 
@@ -208,7 +218,7 @@ func getProfilePets(userProfile *skycrypttypes.Member, pets *[]skycrypttypes.Pet
 			continue
 		}
 
-		applyTierBoost(&pet)
+		applyPetRarity(&pet)
 
 		outputPet := models.ProcessedPet{
 			Type:      pet.Type,
@@ -354,7 +364,12 @@ func getProfilePets(userProfile *skycrypttypes.Member, pets *[]skycrypttypes.Pet
 	return output
 }
 
-func applyTierBoost(pet *skycrypttypes.Pet) {
+// applyPetRarity sets the rarity a pet shows with, counting a Tier Boost. Hypixel can send a rarity above any the
+// pet has (a Mythic Jerry comes as "SUPREME"), so the rarity is capped at the highest one NEU lists for the pet.
+func applyPetRarity(pet *skycrypttypes.Pet) {
+	if maxRarity, ok := petMaxRarity(pet.Type); ok && slices.Index(constants.RARITIES, strings.ToLower(pet.Rarity)) > maxRarity {
+		pet.Rarity = strings.ToUpper(constants.RARITIES[maxRarity])
+	}
 	if pet.HeldItem == "PET_ITEM_TIER_BOOST" {
 		pet.Rarity = constants.RARITIES[slices.Index(constants.RARITIES, strings.ToLower(pet.Rarity))+1]
 	}
@@ -381,7 +396,7 @@ func getActivePetStats(userProfile *skycrypttypes.Member) (activeStats map[strin
 		if pet.Active {
 			activePets = append(activePets, pet)
 		}
-		applyTierBoost(&pet)
+		applyPetRarity(&pet)
 		scorePets = append(scorePets, models.ProcessedPet{Type: pet.Type, Rarity: pet.Rarity, Level: getPetLevel(pet)})
 	}
 	if len(scorePets) == 0 {

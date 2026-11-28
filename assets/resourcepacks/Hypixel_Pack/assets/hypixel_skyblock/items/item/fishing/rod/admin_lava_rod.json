@@ -1,1 +1,0 @@
-{"model":{"type":"condition","on_false":{"type":"model","model":"hypixel_skyblock:item/fishing/rod/admin_lava_rod"},"on_true":{"type":"model","model":"hypixel_skyblock:item/fishing/rod/admin_lava_rod_cast"},"property":"fishing_rod/cast"}}
