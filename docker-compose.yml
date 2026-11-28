@@ -2,6 +2,7 @@
 services:
   redis:
     image: redis:8-alpine
+    pull_policy: always
     container_name: skycrypt-redis
     restart: unless-stopped
     # Pure cache: snapshots would rewrite the whole dataset every few minutes for nothing.
