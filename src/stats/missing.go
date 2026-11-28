@@ -1,7 +1,9 @@
 package stats
 
 import (
+	"cmp"
 	"fmt"
+	"math"
 	notenoughupdates "skycrypt/src/NotEnoughUpdates"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
@@ -265,6 +267,14 @@ func priceLore(price float64, magicalPower int) string {
 	return fmt.Sprintf("§7Price: §6%s Coins §7(§6%s§7 per MP)", utility.AddCommas(int(price)), utility.FormatNumber(price/float64(magicalPower)))
 }
 
+func coinsPerMagicalPower(item models.ProcessedItem) float64 {
+	magicalPower := GetMagicalPower(item.Rarity, item.Id)
+	if magicalPower <= 0 {
+		return math.Inf(1)
+	}
+	return item.Price / float64(magicalPower)
+}
+
 func addMissingDataToTheAccessory(accessories *[]models.ProcessedItem, prices map[string]float64) {
 	for i := range *accessories {
 		specialAccessory := constants.SPECIAL_ACCESSORIES[(*accessories)[i].Id]
@@ -307,17 +317,14 @@ func addMissingDataToTheAccessory(accessories *[]models.ProcessedItem, prices ma
 		}
 	}
 
-	slices.SortFunc(*accessories, func(a, b models.ProcessedItem) int {
-		// if price is equal to 0 move it to the end
-		if a.Price == 0 && b.Price > 0 {
-			return 1
-		} else if a.Price > b.Price {
-			return 1
-		} else if a.Price < b.Price {
+	slices.SortStableFunc(*accessories, func(a, b models.ProcessedItem) int {
+		if (a.Price == 0) != (b.Price == 0) {
+			if a.Price == 0 {
+				return 1
+			}
 			return -1
 		}
-
-		return 0
+		return cmp.Compare(coinsPerMagicalPower(a), coinsPerMagicalPower(b))
 	})
 
 }
