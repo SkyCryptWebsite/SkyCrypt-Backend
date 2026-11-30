@@ -1,0 +1,9 @@
+name: Pull Request Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  checks:
+    uses: ./.github/workflows/lint-and-test.yml
