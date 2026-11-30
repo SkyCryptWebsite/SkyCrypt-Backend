@@ -79,6 +79,8 @@ jobs:
         with:
           context: .
           push: true
+          cache-from: type=gha,scope=skycrypt-backend-${{ github.ref_name }}
+          cache-to: type=gha,mode=max,scope=skycrypt-backend-${{ github.ref_name }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
