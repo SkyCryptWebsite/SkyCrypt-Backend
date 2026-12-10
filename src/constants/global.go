@@ -1,6 +1,6 @@
 package constants
 
 var FAIRY_SOULS = map[string]int{
-	"normal":   289,
+	"normal":   295,
 	"stranded": 4,
 }
