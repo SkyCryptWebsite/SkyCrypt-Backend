@@ -29,15 +29,9 @@ type profileValueUpdate struct {
 	id       [16]byte
 	gameMode int16
 	members  []memberUpdate
-	// networth is set when it was recomputed for this response; otherwise the stored networth is kept.
+	// networth holds each member computed from this response; members left out (inventory API off) keep theirs.
 	networth map[[16]byte]map[string]int64
-	// computeNetworth, when networth is nil, recomputes it if any member's stored networth is older than
-	// networthRefresh, so prices that moved (or were wrong) reach profiles whose content didn't change.
-	computeNetworth func() map[[16]byte]map[string]int64
 }
-
-// networthRefresh is how old a stored networth may get before an unchanged profile has it recomputed.
-const networthRefresh = time.Hour
 
 // updateProfileValues stores the values of every member of a profile and the coop sums, and moves them on the
 // boards. Members missing from the response are handled by reconcileMembers.
@@ -91,16 +85,6 @@ func updateProfileValuesLocked(ctx context.Context, update profileValueUpdate, s
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
-	}
-
-	if update.networth == nil && update.computeNetworth != nil {
-		olds := make(map[[16]byte]*boardState, len(byUUID))
-		for uuid, s := range byUUID {
-			olds[uuid] = s.old
-		}
-		if networthStale(update.members, olds, seenAt) {
-			update.networth = update.computeNetworth()
-		}
 	}
 
 	coop := map[string]int64{}
@@ -245,30 +229,9 @@ func updateGardenValues(ctx context.Context, profileID [16]byte, body []byte, se
 	})
 }
 
-// networthStale reports whether a visible member has no stored networth, or one older than networthRefresh.
-func networthStale(members []memberUpdate, olds map[[16]byte]*boardState, seenAt time.Time) bool {
-	for _, m := range members {
-		if m.removed || m.hidden[hiddenInventory] {
-			continue
-		}
-		state, ok := olds[m.uuid]
-		if !ok {
-			continue
-		}
-		if state == nil {
-			return true
-		}
-		value, ok := state.values["networth"]
-		if !ok || seenAt.Sub(value.updatedAt) >= networthRefresh {
-			return true
-		}
-	}
-	return false
-}
-
 // profileNetworth computes networth and non-cosmetic networth for every member of a raw profile object, with the
-// museum stored for the profile if there is one. Members whose inventory API is off are left out, so their last
-// known networth stays.
+// museum stored for the profile if there is one. Members whose inventory API is off (no inv_contents) are left out, so
+// their last known networth stays.
 func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) map[[16]byte]map[string]int64 {
 	var profile struct {
 		Members map[string]skycrypttypes.Member `json:"members"`
@@ -292,7 +255,8 @@ func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) map
 
 	out := map[[16]byte]map[string]int64{}
 	for uuidText, member := range profile.Members {
-		if member.Inventory == nil {
+		// With the API off Hypixel still sends the sacks bag, which would replace their networth with a fraction of it.
+		if member.Inventory == nil || member.Inventory.Inventory.Data == "" {
 			continue
 		}
 		uuid, err := parseUUID(uuidText)

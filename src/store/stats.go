@@ -74,7 +74,10 @@ type memberJSON struct {
 		Deaths map[string]float64 `json:"deaths"`
 	} `json:"player_stats"`
 	Collection map[string]float64 `json:"collection"`
-	Inventory  *struct{}          `json:"inventory"`
+	// With the inventory API off Hypixel still sends inventory, holding only the sacks bag; inv_contents is what's hidden.
+	Inventory *struct {
+		Contents *struct{} `json:"inv_contents"`
+	} `json:"inventory"`
 }
 
 type dungeonTypeJSON struct {
@@ -197,7 +200,7 @@ func memberStatValues(m *memberJSON) (map[string]int64, map[string]bool) {
 		}
 	}
 
-	if m.Inventory == nil {
+	if m.Inventory == nil || m.Inventory.Contents == nil {
 		hidden[hiddenInventory] = true
 	}
 	return values, hidden

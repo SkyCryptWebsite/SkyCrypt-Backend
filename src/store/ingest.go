@@ -430,18 +430,12 @@ func storeProfiles(ctx context.Context, uuidText string, body []byte, fetchedAt 
 	return nil
 }
 
-// updateLeaderboardValues stores every member's values and moves them on the boards. Networth decodes every
-// inventory, so it is recomputed only for profiles whose stored body changed or whose stored networth is stale.
+// updateLeaderboardValues stores every member's values and moves them on the boards. Every value, networth included,
+// comes from this response, so a lower one replaces the stored one.
 func updateLeaderboardValues(ctx context.Context, requester [16]byte, profiles []profileWrite, blobs []blobWrite, seenAt time.Time) error {
 	ids := make([][16]byte, len(profiles))
 	for i, p := range profiles {
-		update := profileValueUpdate{id: p.id, gameMode: p.gameMode, members: p.members}
-		if blobs[i].replace {
-			update.networth = profileNetworth(ctx, p.id, p.object)
-		} else {
-			id, object := p.id, p.object
-			update.computeNetworth = func() map[[16]byte]map[string]int64 { return profileNetworth(ctx, id, object) }
-		}
+		update := profileValueUpdate{id: p.id, gameMode: p.gameMode, members: p.members, networth: profileNetworth(ctx, p.id, p.object)}
 		if err := updateProfileValues(ctx, update, seenAt); err != nil {
 			return err
 		}
