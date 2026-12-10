@@ -77,6 +77,7 @@ var MINIONS = map[string]map[string]minionInfo{
 		"MITHRIL":     {Texture: "/api/head/c62fa670ff8599b32ab344195ba15f3ef64c3a8aa8a37821c08375950cb74cd0", MaxTier: 12},
 		"QUARTZ":      {Texture: "/api/head/d270093be62dfd3019f908043db570b5dfd366fd5345fccf9da340e75c701a60", MaxTier: 12},
 		"ENDER_STONE": {Name: "End Stone", Texture: "/api/head/7994be3dcfbb4ed0a5a7495b7335af1a3ced0b5888b5007286a790767c3b57e6"},
+		"COPPER":      {Texture: "/api/head/c82ff06fd33802aabfb557775a7e5acd2ac721d07f711b13e5907ee3d8517373", MaxTier: 12},
 	},
 	"combat": {
 		"ZOMBIE":     {Texture: "/api/head/196063a884d3901c41f35b69a8c9f401c61ac9f6330f964f80c35352c3e8bfb0"},
@@ -94,6 +95,7 @@ var MINIONS = map[string]map[string]minionInfo{
 		"VOIDLING":   {Texture: "/api/head/3a851ed2ce5c2c0523af772d206d9555e2e1383ec87946e6ff4c51186e29ef7f"},
 		"INFERNO":    {Texture: "/api/head/665c54366f88fb3280b1c3fc500ce2b799c8dd327ab6d41c9bc959488f5cfd92"},
 		"VAMPIRE":    {Texture: "/api/head/5b0c2db42e90f83fae6551c96e83669211a77c2c155c54d1523af3079f9565ed"},
+		"SVEN":       {Texture: "/api/head/895d8084bd172e881113c312aef410e986189f8a9ed366c90f3515d3f1fdc0c", MaxTier: 12},
 	},
 	"foraging": {
 		"OAK":      {Texture: "/api/head/57e4a30f361204ea9cded3fbff850160731a0081cc452cfe26aed48e97f6364b", MaxTier: 12},
@@ -105,9 +107,15 @@ var MINIONS = map[string]map[string]minionInfo{
 		"FLOWER":   {Texture: "/api/head/baa7c59b2f792d8d091aecacf47a19f8ab93f3fd3c48f6930b1c2baeb09e0f9b", MaxTier: 12},
 	},
 	"fishing": {
-		"FISHING":  {Texture: "/api/head/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1", MaxTier: 12},
-		"CLAY":     {Texture: "/api/head/af9b312c8f53da289060e6452855072e07971458abbf338ddec351e16c171ff8", MaxTier: 12},
-		"LILY_PAD": {Texture: "/api/head/413cca52523499174e53d7719d116f2a85e5953e063e426f71b1bd9e66dc395e", MaxTier: 12},
+		"FISHING":       {Texture: "/api/head/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1", MaxTier: 12},
+		"CLAY":          {Texture: "/api/head/af9b312c8f53da289060e6452855072e07971458abbf338ddec351e16c171ff8", MaxTier: 12},
+		"LILY_PAD":      {Texture: "/api/head/413cca52523499174e53d7719d116f2a85e5953e063e426f71b1bd9e66dc395e", MaxTier: 12},
+		"COD":           {Name: "Raw Cod", Texture: "/api/head/53ea0fd89524db3d7a3544904933830b4fc8899ef60c113d948bb3c4fe7aabb1", MaxTier: 12},
+		"SALMON":        {Name: "Raw Salmon", Texture: "/api/head/f158eabd2e754d537398125615ccbf089ea08fd1b39c9427405c1c34fbee515c"},
+		"PUFFERFISH":    {Texture: "/api/head/b043dddf0d257b9c4a78134900f35a61fdd874adfaeafb097115987a55fd9b05"},
+		"TROPICAL_FISH": {Texture: "/api/head/c76ec2e21f25aab6d73b1b7f4148eb183ab67fc68687206ebcbe8b3691dcf913"},
+		"SPONGE":        {Texture: "/api/head/c66f96034f7025fd0dc3b9b5c6b16c3c730d2bea2362ca7adc97ccadd7117a5f"},
+		"SQUID":         {Texture: "/api/head/b43d927f0563ccff936a382e4036793b6a0a0d6191f96451b33d1adce36491e9"},
 	},
 }
 

@@ -58,13 +58,6 @@ var RACE_NAMES = map[string]string{
 	"rift_race":       "Rift",
 }
 
-var MILESTONE_RARITIES = []string{"common", "uncommon", "rare", "epic", "legendary"}
-
-var PET_MILESTONES = map[string][]int{
-	"sea_creatures_killed": {250, 1000, 2500, 5000, 10000},
-	"ores_mined":           {2500, 7500, 20000, 100000, 250000},
-}
-
 var PROFILE_UPGRADES = map[string]int{
 	"island_size":     10,
 	"minion_slots":    5,
