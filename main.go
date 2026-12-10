@@ -10,6 +10,7 @@ import (
 	"skycrypt/src"
 	"skycrypt/src/db"
 	"skycrypt/src/forensics"
+	"skycrypt/src/hypixelsync"
 	"skycrypt/src/routes"
 	"skycrypt/src/security"
 	"skycrypt/src/utility"
@@ -104,7 +105,7 @@ func newAppConfig() fiber.Config {
 		DisableKeepalive:          false, // Keep connections alive
 		DisableDefaultDate:        true,  // Disable date header
 		DisableDefaultContentType: false,
-		BodyLimit:                 10 << 20, // 10MB
+		BodyLimit:                 bodyLimit(),
 		ReadBufferSize:            32 << 10, // Caps request header size; the frontend forwards browser cookies, so match Cloudflare's 32KB
 		WriteBufferSize:           4096,
 		ReadTimeout:               15 * time.Second,
@@ -116,6 +117,15 @@ func newAppConfig() fiber.Config {
 		// Decode route parameters, so a search for "giant sword" doesn't reach the handler as "giant%20sword".
 		UnescapePath: true,
 	}
+}
+
+// bodyLimit is 10 MB, or 100 MB when a Hypixel data sync partner may send us batches: they split them at about
+// 90 MiB. Fiber has no per-route limit, so the larger one then applies to every route.
+func bodyLimit() int {
+	if hypixelsync.ReceiveEnabled() {
+		return 100 << 20
+	}
+	return 10 << 20
 }
 
 // newRecoverMiddleware logs panics with their stack and answers clients with a generic 500.

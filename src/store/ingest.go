@@ -166,7 +166,24 @@ func ingest(ctx context.Context, job string, fetchedAt time.Time) error {
 		// The Redis copy expired before the queue got to it. The next fetch queues it again.
 		return nil
 	}
+	return ingestBody(ctx, kind, id, body, fetchedAt)
+}
 
+// IngestFetched stores a Hypixel body fetched elsewhere, such as by a data sync partner. kind is the Redis key
+// prefix the body would be cached under (profiles, player, museum or garden) and id the uuid or profile id after it.
+// Each kind keeps its own newer-data check, so a body older than the stored one changes nothing.
+func IngestFetched(ctx context.Context, kind, id string, body []byte, fetchedAt time.Time) error {
+	if !enabled.Load() || postgres() == nil {
+		return nil
+	}
+	switch kind {
+	case "profiles", "player", "museum", "garden":
+		return ingestBody(ctx, kind, id, body, fetchedAt)
+	}
+	return fmt.Errorf("unknown kind %q", kind)
+}
+
+func ingestBody(ctx context.Context, kind, id string, body []byte, fetchedAt time.Time) error {
 	switch kind {
 	case "profiles":
 		return storeProfiles(ctx, id, body, fetchedAt)
@@ -190,7 +207,7 @@ func ingest(ctx context.Context, job string, fetchedAt time.Time) error {
 		}
 		return updateGardenValues(ctx, profileID, body, fetchedAt)
 	}
-	return fmt.Errorf("unknown job %q", job)
+	return fmt.Errorf("unknown job %q", kind+":"+id)
 }
 
 func successful(body []byte) bool {

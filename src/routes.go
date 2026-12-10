@@ -10,6 +10,7 @@ import (
 	"skycrypt/src/apikeys"
 	"skycrypt/src/db"
 	"skycrypt/src/forensics"
+	"skycrypt/src/hypixelsync"
 	"skycrypt/src/lib"
 	"skycrypt/src/routes"
 	"skycrypt/src/store"
@@ -69,6 +70,8 @@ func SetupApplication() error {
 
 		notenoughupdates.StartUpdateLoop()
 		apikeys.StartUsageSync()
+		hypixelsync.StartSender()
+		hypixelsync.StartReceiver()
 
 		if err := api.LoadSkyBlockItems(false); err != nil {
 			return fmt.Errorf("error loading SkyBlock items: %v", err)
@@ -172,6 +175,11 @@ func SetupRoutes(app *fiber.App) {
 	app.Get("/", apiReferenceHandler)
 
 	api := app.Group("/api")
+
+	// Raw routes stay out of the OpenAPI spec.
+	if hypixelsync.ReceiveEnabled() {
+		app.Post(hypixelsync.ReceivePath(), hypixelsync.Handler())
+	}
 
 	// Forensic dashboard (live in-memory report)
 	if utility.IsForensicsEnabled() {
