@@ -75,12 +75,13 @@ func maybeTrainDict(ctx context.Context, kind int16) error {
 
 	var blobs int
 	firstMin, size := firstDictMinBlobs, dictSize
-	countRow := pool.QueryRow(ctx, `SELECT count(*) FROM blobs WHERE kind = $1 AND bytes > 0`, kind)
+	// QueryRow holds a pool connection until Scan, so only the query that gets scanned may be started.
+	countSQL, countArgs := `SELECT count(*) FROM blobs WHERE kind = $1 AND bytes > 0`, []any{kind}
 	if kind == kindPlayer {
 		firstMin, size = firstPlayerDictMinRows, playerDictSize
-		countRow = pool.QueryRow(ctx, `SELECT count(*) FROM players WHERE player_data IS NOT NULL`)
+		countSQL, countArgs = `SELECT count(*) FROM players WHERE player_data IS NOT NULL`, nil
 	}
-	if err := countRow.Scan(&blobs); err != nil {
+	if err := pool.QueryRow(ctx, countSQL, countArgs...).Scan(&blobs); err != nil {
 		return err
 	}
 	if (!hasDict && blobs < firstMin) || (hasDict && blobs < retrainMinBlobs) {
