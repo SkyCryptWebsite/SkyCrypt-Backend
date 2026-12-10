@@ -166,7 +166,24 @@ func ingest(ctx context.Context, job string, fetchedAt time.Time) error {
 		// The Redis copy expired before the queue got to it. The next fetch queues it again.
 		return nil
 	}
+	return ingestBody(ctx, kind, id, body, fetchedAt)
+}
 
+// IngestFetched stores a Hypixel body fetched elsewhere, such as by a data sync partner. kind is the Redis key
+// prefix the body would be cached under (profiles, player, museum or garden) and id the uuid or profile id after it.
+// Each kind keeps its own newer-data check, so a body older than the stored one changes nothing.
+func IngestFetched(ctx context.Context, kind, id string, body []byte, fetchedAt time.Time) error {
+	if !enabled.Load() || postgres() == nil {
+		return nil
+	}
+	switch kind {
+	case "profiles", "player", "museum", "garden":
+		return ingestBody(ctx, kind, id, body, fetchedAt)
+	}
+	return fmt.Errorf("unknown kind %q", kind)
+}
+
+func ingestBody(ctx context.Context, kind, id string, body []byte, fetchedAt time.Time) error {
 	switch kind {
 	case "profiles":
 		return storeProfiles(ctx, id, body, fetchedAt)
@@ -190,7 +207,7 @@ func ingest(ctx context.Context, job string, fetchedAt time.Time) error {
 		}
 		return updateGardenValues(ctx, profileID, body, fetchedAt)
 	}
-	return fmt.Errorf("unknown job %q", job)
+	return fmt.Errorf("unknown job %q", kind+":"+id)
 }
 
 func successful(body []byte) bool {
@@ -413,14 +430,17 @@ func storeProfiles(ctx context.Context, uuidText string, body []byte, fetchedAt 
 	return nil
 }
 
-// updateLeaderboardValues stores every member's values and moves them on the boards. Networth is recomputed only
-// for profiles whose stored body changed, since it decodes every inventory.
+// updateLeaderboardValues stores every member's values and moves them on the boards. Networth decodes every
+// inventory, so it is recomputed only for profiles whose stored body changed or whose stored networth is stale.
 func updateLeaderboardValues(ctx context.Context, requester [16]byte, profiles []profileWrite, blobs []blobWrite, seenAt time.Time) error {
 	ids := make([][16]byte, len(profiles))
 	for i, p := range profiles {
 		update := profileValueUpdate{id: p.id, gameMode: p.gameMode, members: p.members}
 		if blobs[i].replace {
 			update.networth = profileNetworth(ctx, p.id, p.object)
+		} else {
+			id, object := p.id, p.object
+			update.computeNetworth = func() map[[16]byte]map[string]int64 { return profileNetworth(ctx, id, object) }
 		}
 		if err := updateProfileValues(ctx, update, seenAt); err != nil {
 			return err

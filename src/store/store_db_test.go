@@ -466,3 +466,35 @@ func TestImportLegacyRealSample(t *testing.T) {
 		assertSameProfiles(t, body, rebuilt)
 	}
 }
+
+// Data from a sync partner goes through the same newer-data checks as our own fetches.
+func TestIngestFetchedKeepsNewerData(t *testing.T) {
+	ctx := testDatabase(t)
+	now := time.Now().Truncate(time.Millisecond)
+	body := func(xp int) []byte {
+		return []byte(`{"success":true,"profiles":[` +
+			profileJSON(solo, "Banana", "", true, map[string]string{alice: `{"leveling":{"experience":` + itoa(xp) + `}}`}) + `]}`)
+	}
+
+	if err := IngestFetched(ctx, "profiles", alice, body(500), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := IngestFetched(ctx, "profiles", alice, body(100), now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	stored, fetchedAt, ok := LoadProfiles(ctx, alice)
+	if !ok || !fetchedAt.Equal(now) {
+		t.Fatalf("stored fetchedAt %v ok %v, want %v", fetchedAt, ok, now)
+	}
+	assertSameProfiles(t, body(500), stored)
+
+	if err := IngestFetched(ctx, "player", alice, []byte(`{"success":false}`), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := LoadPlayer(ctx, alice); ok {
+		t.Fatal("a success: false player was stored")
+	}
+	if err := IngestFetched(ctx, "auctions", alice, body(1), now); err == nil {
+		t.Fatal("unknown kind accepted")
+	}
+}

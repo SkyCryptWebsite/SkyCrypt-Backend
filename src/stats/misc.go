@@ -143,47 +143,6 @@ func getDamage(userProfile *skycrypttypes.Member) models.MiscDamage {
 	}
 }
 
-func getPetMilestone(typeName string, amount float64) models.MiscPetMilestone {
-	rarity := "common"
-	milestones := constants.PET_MILESTONES[typeName]
-	lastIndex := -1
-	for i := len(milestones) - 1; i >= 0; i-- {
-		if amount >= float64(milestones[i]) {
-			lastIndex = i
-			break
-		}
-	}
-	if lastIndex >= 0 && lastIndex < len(constants.MILESTONE_RARITIES) {
-		rarity = constants.MILESTONE_RARITIES[lastIndex]
-	}
-	total := int(amount)
-	progress := 0.0
-	if amount > 0 && len(milestones) > 0 {
-		maxMilestone := float64(milestones[len(milestones)-1])
-		if maxMilestone > 0 {
-			p := (amount / maxMilestone) * 100
-			if p > 100 {
-				p = 100
-			}
-
-			progress = p
-		}
-	}
-	return models.MiscPetMilestone{
-		Amount:   int(amount),
-		Rarity:   rarity,
-		Total:    total,
-		Progress: progress,
-	}
-}
-
-func getPetMilestones(userProfile *skycrypttypes.Member) map[string]models.MiscPetMilestone {
-	return map[string]models.MiscPetMilestone{
-		"sea_creatures_killed": getPetMilestone("sea_creatures_killed", userProfile.PlayerStats.Pets.Milestone.SeaCreaturesKilled),
-		"ores_mined":           getPetMilestone("ores_mined", userProfile.PlayerStats.Pets.Milestone.OresMined),
-	}
-}
-
 func getMythologicalEvent(userProfile *skycrypttypes.Member) *models.MiscMythologicalEvent {
 	if userProfile.PlayerStats.Mythos.Kills == 0 {
 		return nil
@@ -311,7 +270,6 @@ func GetMisc(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile, 
 		Dragons:           getDragons(userProfile),
 		EndstoneProtector: getEndstoneProtector(userProfile),
 		Damage:            getDamage(userProfile),
-		PetMilestones:     getPetMilestones(userProfile),
 		MythologicalEvent: getMythologicalEvent(userProfile),
 		ProfileUpgrades:   getProfileUpgrades(profile),
 		Auctions:          getAuctions(userProfile),

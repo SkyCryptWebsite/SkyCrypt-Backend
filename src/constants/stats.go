@@ -73,7 +73,7 @@ var PLAYER_STATS = map[string]models.StatsInfo{
 	// Miscellaneous
 	"speed":               {"base": 100},
 	"magic_find":          {"base": 0},
-	"pet_luck":            {"base": 0},
+	"pet_growth":          {"base": 0},
 	"heat_resistance":     {"base": 0},
 	"cold_resistance":     {"base": 0},
 	"respiration":         {"base": 30},
@@ -793,16 +793,16 @@ var STATS_DATA = []models.StatData{
 		Cap:         intPtr(500),
 	},
 	{
-		ID:          "pet_luck",
-		Name:        "Pet Luck",
-		NameLore:    "Pet Luck",
-		NameShort:   "Pet Luck",
-		NameTiny:    "PL",
+		ID:          "pet_growth",
+		Name:        "Pet Growth",
+		NameLore:    "Pet Growth",
+		NameShort:   "Pet Growth",
+		NameTiny:    "PG",
 		Symbol:      "",
 		Suffix:      "",
 		Color:       "d",
 		Category:    "misc",
-		Description: "Increases the chance of obtaining a Pet from monsters and bosses.",
+		Description: "Each point gives all of your pets 1% more Pet XP from all sources.",
 	},
 	{
 		ID:          "heat_resistance",
@@ -1163,7 +1163,7 @@ var STATS_BONUS = map[string]map[int]map[string]float64{
 		15: {"intelligence": 2},
 	},
 	"skill_taming": {
-		1: {"pet_luck": 1},
+		1: {"pet_growth": 1},
 	},
 	"skill_dungeoneering": {
 		1:  {"health": 2},

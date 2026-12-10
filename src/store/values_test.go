@@ -34,3 +34,30 @@ func TestMergeKeepsOtherOwnersKeys(t *testing.T) {
 		t.Fatalf("merge = %+v", merged)
 	}
 }
+
+func TestNetworthStale(t *testing.T) {
+	now := time.Now()
+	member := func(b byte) [16]byte { return [16]byte{b} }
+	fresh := &boardState{values: valueSet{"networth": {value: 1, updatedAt: now.Add(-time.Minute)}}}
+	old := &boardState{values: valueSet{"networth": {value: 1, updatedAt: now.Add(-2 * networthRefresh)}}}
+	noNetworth := &boardState{values: valueSet{"skyblock_level": {value: 1, updatedAt: now}}}
+
+	cases := []struct {
+		name    string
+		members []memberUpdate
+		olds    map[[16]byte]*boardState
+		want    bool
+	}{
+		{"recent networth", []memberUpdate{{uuid: member(1)}}, map[[16]byte]*boardState{member(1): fresh}, false},
+		{"old networth", []memberUpdate{{uuid: member(1)}}, map[[16]byte]*boardState{member(1): old}, true},
+		{"no networth stored", []memberUpdate{{uuid: member(1)}}, map[[16]byte]*boardState{member(1): noNetworth}, true},
+		{"no record yet", []memberUpdate{{uuid: member(1)}}, map[[16]byte]*boardState{member(1): nil}, true},
+		{"inventory hidden", []memberUpdate{{uuid: member(1), hidden: map[string]bool{hiddenInventory: true}}}, map[[16]byte]*boardState{member(1): old}, false},
+		{"removed member", []memberUpdate{{uuid: member(1), removed: true}}, map[[16]byte]*boardState{member(1): old}, false},
+	}
+	for _, c := range cases {
+		if got := networthStale(c.members, c.olds, now); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}

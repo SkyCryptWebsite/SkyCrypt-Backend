@@ -18,6 +18,10 @@ var WATER_SEA_CREATURES = []string{
 	"water_hydra",
 	"guardian_emperor", // The Loch Emperor
 
+	// Hub (Fishing Outpost, 0.28)
+	"outpost_protector",
+	"hub_guardian",
+
 	// Hotspot
 	"frog_man",
 	"snapping_turtle",

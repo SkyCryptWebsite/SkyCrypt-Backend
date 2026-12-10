@@ -6,20 +6,19 @@ type FairySouls struct {
 }
 
 type MiscOutput struct {
-	Essence           []MiscEssence               `json:"essence"`
-	Kills             MiscKills                   `json:"kills"`
-	Gifts             MiscGifts                   `json:"gifts"`
-	SeasonOfJerry     MiscSeasonOfJerry           `json:"season_of_jerry"`
-	Dragons           MiscDragons                 `json:"dragons"`
-	EndstoneProtector MiscEndstoneProtector       `json:"endstone_protector"`
-	Damage            MiscDamage                  `json:"damage"`
-	PetMilestones     map[string]MiscPetMilestone `json:"pet_milestones"`
-	MythologicalEvent *MiscMythologicalEvent      `json:"mythological_event"`
-	ProfileUpgrades   MiscProfileUpgrades         `json:"profile_upgrades"`
-	Auctions          MiscAuctions                `json:"auctions"`
-	ClaimedItems      map[string]int64            `json:"claimed_items"`
-	Uncategorized     map[string]any              `json:"uncategorized"`
-	Consumables       []Consumable                `json:"consumables"`
+	Essence           []MiscEssence          `json:"essence"`
+	Kills             MiscKills              `json:"kills"`
+	Gifts             MiscGifts              `json:"gifts"`
+	SeasonOfJerry     MiscSeasonOfJerry      `json:"season_of_jerry"`
+	Dragons           MiscDragons            `json:"dragons"`
+	EndstoneProtector MiscEndstoneProtector  `json:"endstone_protector"`
+	Damage            MiscDamage             `json:"damage"`
+	MythologicalEvent *MiscMythologicalEvent `json:"mythological_event"`
+	ProfileUpgrades   MiscProfileUpgrades    `json:"profile_upgrades"`
+	Auctions          MiscAuctions           `json:"auctions"`
+	ClaimedItems      map[string]int64       `json:"claimed_items"`
+	Uncategorized     map[string]any         `json:"uncategorized"`
+	Consumables       []Consumable           `json:"consumables"`
 }
 
 type Consumable struct {
@@ -50,13 +49,6 @@ type MiscMythologicalEvent struct {
 	BurrowsDugCombat      map[string]float64 `json:"burrows_dug_combat"`
 	BurrowsDugTreasure    map[string]float64 `json:"burrows_dug_treasure"`
 	BurrowsChainsComplete map[string]float64 `json:"burrows_chains_complete"`
-}
-
-type MiscPetMilestone struct {
-	Amount   int     `json:"amount"`
-	Rarity   string  `json:"rarity"`
-	Total    int     `json:"total"`
-	Progress float64 `json:"progress"`
 }
 
 type MiscDamage struct {

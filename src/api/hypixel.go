@@ -11,6 +11,7 @@ import (
 	"runtime"
 	redis "skycrypt/src/db"
 	"skycrypt/src/forensics"
+	"skycrypt/src/hypixelsync"
 	"skycrypt/src/localcache"
 	"skycrypt/src/models"
 	"skycrypt/src/security"
@@ -499,11 +500,12 @@ func withFallback(ctx context.Context, key string, fetch func() ([]byte, error),
 // preferStoredMaxAge is how old stored data a PreferStored request accepts before asking Hypixel.
 const preferStoredMaxAge = 24 * time.Hour
 
-// cacheFresh caches a good upstream body in Redis and queues it for the long-term store, which reads it back from
-// Redis, so a body that didn't make it into Redis isn't queued.
+// cacheFresh caches a good upstream body in Redis and queues it for the long-term store and for data sync partners,
+// which both read it back from Redis, so a body that didn't make it into Redis isn't queued.
 func cacheFresh(ctx context.Context, key string, body []byte, ttl time.Duration) {
 	if err := redis.SetContext(ctx, key, body, int(ttl.Seconds())); err == nil {
 		store.Enqueue(ctx, key)
+		hypixelsync.Offer(ctx, key)
 	}
 }
 

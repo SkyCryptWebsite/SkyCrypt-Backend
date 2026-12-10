@@ -114,9 +114,27 @@ func Postgres() *pgxpool.Pool {
 	return pgPool
 }
 
+// postgresCloseTimeout bounds ClosePostgres. pgxpool.Close waits for every acquired connection to be released, so
+// a background job still in a query (archive, training, a held lock) would otherwise keep shutdown waiting.
+const postgresCloseTimeout = 5 * time.Second
+
+// ClosePostgres closes the pool, giving up after postgresCloseTimeout so the process can still exit; the server
+// drops connections that are left open when it does.
 func ClosePostgres() {
-	if pool := Postgres(); pool != nil {
+	pool := Postgres()
+	if pool == nil {
+		return
+	}
+	closed := make(chan struct{})
+	go func() {
 		pool.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(postgresCloseTimeout):
+		fmt.Printf("[POSTGRES] %d connections still in use after %v; exiting without waiting for them\n",
+			pool.Stat().AcquiredConns(), postgresCloseTimeout)
 	}
 }
 

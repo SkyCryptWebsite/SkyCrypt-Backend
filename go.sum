@@ -4,8 +4,8 @@ github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.2 h1:b6TX7blLlOSJ+1z+Di
 github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.2/go.mod h1:Iajz9FUz3vd0K9LyxgcLmdaGwnaSbiMQi9n3MHzTLzA=
 github.com/SkyCryptWebsite/SkyCrypt-Types v0.1.28 h1:3NirML4v8hXKRgllEEDZEXaua8JK7FU9p7DBGfo+iDg=
 github.com/SkyCryptWebsite/SkyCrypt-Types v0.1.28/go.mod h1:u8E2tx0VQegMEQ/WZM4wx6D9wVWOkdum1cb1Ez9dTsk=
-github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.24 h1:s0VV3+2qfMV4rF6UyRvnPaaJCR0k4fBKncbxjS0j8a8=
-github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.24/go.mod h1:dNkyNi605ZnV4h11feN2M4Rt4nB5LfI89P6i8rIPMXw=
+github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.25 h1:XGbocJtZMYmZeQ7+tGsXYZUf6sB0sL/IhVk3sAVjppo=
+github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.25/go.mod h1:dNkyNi605ZnV4h11feN2M4Rt4nB5LfI89P6i8rIPMXw=
 github.com/SkyCryptWebsite/fastnbt v0.1.0 h1:hn2E+q90fslAa9llhtAtQIHHqwKcclj8IsJpyxUw8RM=
 github.com/SkyCryptWebsite/fastnbt v0.1.0/go.mod h1:POEbcSigrtFJ+f1+dHIeHj2PNTg94tkhDLbeSFfba08=
 github.com/Tnze/go-mc v1.20.2 h1:arHCE/WxLCxY73C/4ZNLdOymRYtdwoXE05ohB7HVN6Q=
