@@ -233,6 +233,10 @@ func TestDashboardHTMLServesProfilesThroughDownloadQuery(t *testing.T) {
 }
 
 func TestDependencyGroupNameFoldsPlayerLookups(t *testing.T) {
+	t.Setenv("SKYCRYPT_MOWOJANG_URL", "https://mowojang.racon.rip/")
+	original := playerLookupHosts
+	t.Cleanup(func() { playerLookupHosts = original })
+	playerLookupHosts = sync.OnceValue(lookupHostsFromEnv)
 	tests := map[string]string{
 		"mowojang.racon.rip/yuuze": "mowojang.racon.rip/:player",
 		"sessionserver.mojang.com/session/minecraft/profile/0123456789abcdef0123456789abcdef": "sessionserver.mojang.com/session/minecraft/profile/:player",

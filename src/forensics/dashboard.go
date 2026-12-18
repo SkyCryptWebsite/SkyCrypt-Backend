@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bytedance/sonic"
@@ -995,16 +996,26 @@ func addSlowest(slowest *[]slowRequestEntry, slowestMinMs *int64, req slowReques
 }
 
 // playerLookupHosts answer per-player URLs (a name or UUID as the last path segment). Summed per URL they made one
-// row per player, so a slow host never showed up as one; the summaries count them as one name per host. The mowojang
-// entry is a prefix, since the mirror's host comes from SKYCRYPT_MOWOJANG_URL.
-var playerLookupHosts = []string{"mowojang", "sessionserver.mojang.com/", "api.mojang.com/"}
+// row per player, so a slow host never showed up as one; the summaries count them as one name per host. The mirror
+// comes first, from SKYCRYPT_MOWOJANG_URL (read on first use, after main loads .env).
+var playerLookupHosts = sync.OnceValue(lookupHostsFromEnv)
+
+func lookupHostsFromEnv() []string {
+	hosts := []string{"sessionserver.mojang.com/", "api.mojang.com/"}
+	mirror := strings.TrimSpace(os.Getenv("SKYCRYPT_MOWOJANG_URL"))
+	mirror = strings.TrimPrefix(strings.TrimPrefix(mirror, "https://"), "http://")
+	if mirror == "" {
+		return hosts
+	}
+	return append([]string{strings.TrimSuffix(mirror, "/") + "/"}, hosts...)
+}
 
 // dependencyGroupName is the name a dependency is summed under across requests.
 func dependencyGroupName(dep DependencySummary) string {
 	if dep.Kind != "http" {
 		return dep.Name
 	}
-	for _, host := range playerLookupHosts {
+	for _, host := range playerLookupHosts() {
 		if strings.HasPrefix(dep.Name, host) {
 			if i := strings.LastIndexByte(dep.Name, '/'); i >= 0 {
 				return dep.Name[:i+1] + ":player"
