@@ -57,13 +57,24 @@ var mowojangTimeout = sync.OnceValue(func() time.Duration {
 	return defaultMowojangTimeout
 })
 
+// mowojangURL is SKYCRYPT_MOWOJANG_URL, the mirror's base URL. Empty means no mirror: lookups go straight to Mojang.
+var mowojangURL = sync.OnceValue(func() string {
+	if value := strings.TrimSpace(os.Getenv("SKYCRYPT_MOWOJANG_URL")); value != "" {
+		return strings.TrimSuffix(value, "/") + "/"
+	}
+	return ""
+})
+
 // getMowojang fetches path (a username or UUID) from the mowojang mirror within mowojangTimeout(). ok is false when
 // the mirror failed, timed out or doesn't know the player; the caller then asks Mojang.
 func getMowojang(ctx context.Context, path string) (body []byte, ok bool) {
+	if mowojangURL() == "" {
+		return nil, false
+	}
 	ctx, cancel := context.WithTimeout(ctx, mowojangTimeout())
 	defer cancel()
 
-	resp, err := getContext(ctx, "https://mowojang.matdoes.dev/"+path)
+	resp, err := getContext(ctx, mowojangURL()+path)
 	if err != nil {
 		return nil, false
 	}
