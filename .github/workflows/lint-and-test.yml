@@ -67,3 +67,4 @@ jobs:
         run: go test ./...
         env:
           SKYCRYPT_TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/store
+          SKYCRYPT_MOWOJANG_URL: ${{ vars.SKYCRYPT_MOWOJANG_URL }}

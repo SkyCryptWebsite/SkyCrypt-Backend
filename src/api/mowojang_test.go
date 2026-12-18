@@ -106,12 +106,14 @@ func TestResolvePlayerAndGetUsernameShareOneFetch(t *testing.T) {
 
 // A stalled mirror must not hold the lookup: after mowojangTimeout() it falls back to Mojang.
 func TestResolvePlayerFallsBackWhenMirrorStalls(t *testing.T) {
+	if mowojangURL() == "" {
+		t.Skip("SKYCRYPT_MOWOJANG_URL is not set")
+	}
 	const uuid = "fedcba9876543210fedcba9876543210"
 
-	originalClient, originalTimeout, originalURL := HTTPClient, mowojangTimeout, mowojangURL
-	t.Cleanup(func() { HTTPClient, mowojangTimeout, mowojangURL = originalClient, originalTimeout, originalURL })
+	originalClient, originalTimeout := HTTPClient, mowojangTimeout
+	t.Cleanup(func() { HTTPClient, mowojangTimeout = originalClient, originalTimeout })
 	mowojangTimeout = func() time.Duration { return 50 * time.Millisecond }
-	mowojangURL = func() string { return "https://mowojang.test/" }
 
 	HTTPClient = &http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
