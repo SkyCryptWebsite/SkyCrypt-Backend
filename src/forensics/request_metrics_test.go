@@ -234,7 +234,7 @@ func TestDashboardHTMLServesProfilesThroughDownloadQuery(t *testing.T) {
 
 func TestDependencyGroupNameFoldsPlayerLookups(t *testing.T) {
 	tests := map[string]string{
-		"mowojang.matdoes.dev/yuuze": "mowojang.matdoes.dev/:player",
+		"mowojang.racon.rip/yuuze": "mowojang.racon.rip/:player",
 		"sessionserver.mojang.com/session/minecraft/profile/0123456789abcdef0123456789abcdef": "sessionserver.mojang.com/session/minecraft/profile/:player",
 		"api.mojang.com/users/profiles/minecraft/Sledgehog":                                   "api.mojang.com/users/profiles/minecraft/:player",
 		"api.hypixel.net/v2/skyblock/profiles":                                                "api.hypixel.net/v2/skyblock/profiles",
@@ -244,7 +244,7 @@ func TestDependencyGroupNameFoldsPlayerLookups(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", name, got, want)
 		}
 	}
-	if got := dependencyGroupName(DependencySummary{Kind: "redis", Name: "mowojang.matdoes.dev/x"}); got != "mowojang.matdoes.dev/x" {
+	if got := dependencyGroupName(DependencySummary{Kind: "redis", Name: "mowojang.racon.rip/x"}); got != "mowojang.racon.rip/x" {
 		t.Errorf("non-HTTP dependency was renamed to %q", got)
 	}
 }
@@ -255,13 +255,13 @@ func TestUpstreamWallCountsOverlapsOnce(t *testing.T) {
 	intervals := []httpInterval{
 		{start: at(0), end: at(100), host: "api.hypixel.net"},
 		{start: at(50), end: at(150), host: "api.hypixel.net"},
-		{start: at(300), end: at(400), host: "mowojang.matdoes.dev"},
+		{start: at(300), end: at(400), host: "mowojang.racon.rip"},
 	}
 	total, byHost := upstreamWall(intervals)
 	if total != 250 {
 		t.Fatalf("total = %.1f ms, want 250", total)
 	}
-	if byHost["api.hypixel.net"] != 150 || byHost["mowojang.matdoes.dev"] != 100 {
+	if byHost["api.hypixel.net"] != 150 || byHost["mowojang.racon.rip"] != 100 {
 		t.Fatalf("by host = %v", byHost)
 	}
 }
@@ -334,7 +334,7 @@ func TestHTTPDependencyCountsOutcomesPerHost(t *testing.T) {
 	metrics := NewRequestMetrics("req", "GET", "/api/embed/x")
 	ctx := WithRequestMetrics(context.Background(), metrics)
 	RecordHTTPDependency(ctx, "GET", "https://api.hypixel.net/v2/player?uuid=x", 429, 10*time.Millisecond, nil)
-	RecordHTTPDependency(ctx, "GET", "https://mowojang.matdoes.dev/x", 0, 1500*time.Millisecond, context.DeadlineExceeded)
+	RecordHTTPDependency(ctx, "GET", "https://mowojang.racon.rip/x", 0, 1500*time.Millisecond, context.DeadlineExceeded)
 
 	summary := FinalizeRequestMetrics(ctx, 200, 2*time.Second, 0, 0)
 	byName := map[string]DependencySummary{}
@@ -344,7 +344,7 @@ func TestHTTPDependencyCountsOutcomesPerHost(t *testing.T) {
 	if dep := byName["api.hypixel.net/v2/player"]; dep.RateLimits != 1 || dep.Errors != 0 {
 		t.Fatalf("hypixel = %+v", dep)
 	}
-	if dep := byName["mowojang.matdoes.dev/x"]; dep.Timeouts != 1 || dep.Errors != 1 {
+	if dep := byName["mowojang.racon.rip/x"]; dep.Timeouts != 1 || dep.Errors != 1 {
 		t.Fatalf("mirror = %+v", dep)
 	}
 }

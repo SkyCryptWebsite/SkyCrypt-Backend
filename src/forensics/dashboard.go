@@ -995,8 +995,9 @@ func addSlowest(slowest *[]slowRequestEntry, slowestMinMs *int64, req slowReques
 }
 
 // playerLookupHosts answer per-player URLs (a name or UUID as the last path segment). Summed per URL they made one
-// row per player, so a slow host never showed up as one; the summaries count them as one name per host.
-var playerLookupHosts = []string{"mowojang.matdoes.dev/", "sessionserver.mojang.com/", "api.mojang.com/"}
+// row per player, so a slow host never showed up as one; the summaries count them as one name per host. Any host
+// starting with "mowojang" counts too, since the mirror's URL is configurable (SKYCRYPT_MOWOJANG_URL).
+var playerLookupHosts = []string{"sessionserver.mojang.com/", "api.mojang.com/"}
 
 // dependencyGroupName is the name a dependency is summed under across requests.
 func dependencyGroupName(dep DependencySummary) string {
@@ -1004,7 +1005,7 @@ func dependencyGroupName(dep DependencySummary) string {
 		return dep.Name
 	}
 	for _, host := range playerLookupHosts {
-		if strings.HasPrefix(dep.Name, host) {
+		if strings.HasPrefix(dep.Name, host) || strings.HasPrefix(dep.Name, "mowojang") {
 			if i := strings.LastIndexByte(dep.Name, '/'); i >= 0 {
 				return dep.Name[:i+1] + ":player"
 			}
