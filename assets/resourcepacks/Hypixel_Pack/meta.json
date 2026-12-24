@@ -1,7 +1,8 @@
 {
     "id": "HYPIXEL_PACK",
     "name": "Hypixel SkyBlock",
-    "version": "28-11-2026",
+    "version": "18-12-2026",
+    "hash": "c36ec7a1d7554216757ce24ffb7d7f10c3959e62",
     "author": "Hypixel",
     "url": "https://hypixel.net/",
     "icon": "/assets/resourcepacks/Hypixel_Pack/pack.webp",
