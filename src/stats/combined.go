@@ -235,10 +235,11 @@ func GetCombinedContext(
 	}, nil
 }
 
+// memberUsernameMap maps members to their names. A name still being looked up is empty.
 func memberUsernameMap(members []*models.MemberStats) map[string]string {
 	usernames := make(map[string]string, len(members))
 	for _, member := range members {
-		if member == nil || member.UUID == "" || member.Name == "" {
+		if member == nil || member.UUID == "" {
 			continue
 		}
 		usernames[member.UUID] = member.Name

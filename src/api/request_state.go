@@ -22,8 +22,12 @@ type RequestState struct {
 	// without one. Set for crawlers and link previews Cloudflare verified (X-Known-Bot), which made most cold
 	// builds: a preview doesn't need data fresher than a day, and the stored copy costs no Hypixel request.
 	PreferStored bool
-	stale        atomic.Bool
-	notCached    atomic.Bool
+	// DeferNames answers without the names of coop members nobody has looked up yet, instead of waiting for Mojang.
+	// Set for our frontend (X-Defer-Names), which looks them up when it shows them; API key callers always get
+	// complete names.
+	DeferNames bool
+	stale      atomic.Bool
+	notCached  atomic.Bool
 	// staleFetchedAt is when the oldest stored data the request fell back to was fetched (Unix ms), 0 for none.
 	staleFetchedAt atomic.Int64
 }
@@ -104,7 +108,7 @@ func Share[T any](ctx context.Context, group *singleflight.Group, key string, ti
 	led := false
 	result, err, _ := group.Do(flightKey(ctx, key), func() (interface{}, error) {
 		led = true
-		flightState := &RequestState{CacheOnly: isCacheOnly(ctx), PreferStored: prefersStored(ctx)}
+		flightState := &RequestState{CacheOnly: isCacheOnly(ctx), PreferStored: prefersStored(ctx), DeferNames: DefersNames(ctx)}
 		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(WithRequestState(ctx, flightState)), timeout)
 		defer cancel()
 
@@ -140,6 +144,12 @@ func Share[T any](ctx context.Context, group *singleflight.Group, key string, ti
 // sharedFetch runs an upstream fetch once per key across concurrent callers.
 func sharedFetch[T any](ctx context.Context, key string, fetch func(fetchCtx context.Context) (T, error)) (T, error) {
 	return Share(ctx, &hypixelFetchGroup, key, hypixelRequestTimeout, fetch)
+}
+
+// DefersNames reports whether the caller takes a response with names missing; see RequestState.DeferNames.
+func DefersNames(ctx context.Context) bool {
+	state := requestState(ctx)
+	return state != nil && state.DeferNames
 }
 
 func prefersStored(ctx context.Context) bool {

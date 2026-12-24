@@ -77,7 +77,20 @@ func FormatMembersContext(ctx context.Context, profile *skycrypttypes.Profile, k
 			memberUUIDs = append(memberUUIDs, memberUUID)
 		}
 	}
-	resolvedMembers := api.ResolvePlayersContext(ctx, memberUUIDs)
+	var resolvedMembers map[string]*models.MowojangResponse
+	if api.DefersNames(ctx) {
+		var pending []string
+		resolvedMembers, pending = api.KnownPlayersContext(ctx, memberUUIDs)
+		for _, memberUUID := range pending {
+			resolvedMembers[memberUUID] = &models.MowojangResponse{UUID: memberUUID}
+		}
+		if len(pending) > 0 {
+			// The next request gets the names.
+			api.SkipCaching(ctx)
+		}
+	} else {
+		resolvedMembers = api.ResolvePlayersContext(ctx, memberUUIDs)
+	}
 	for _, player := range known {
 		if player != nil && player.Name != "" {
 			if _, ok := profile.Members[player.UUID]; ok {

@@ -195,7 +195,12 @@ const sharedResponseTimeout = 60 * time.Second
 // rawCacheKey (the request as given, before resolving the player), and returned to every caller, who then sends it
 // with jsonBody. Callers that joined under another spelling get no copy of their own; they still hit cacheKey.
 func sharedResponse(ctx context.Context, cacheKey responseCacheHandle, rawCacheKey responseCacheHandle, ttlSeconds int, build func(ctx context.Context) ([]byte, error)) (*builtResponse, error) {
-	return api.Share(ctx, &responseGroup, cacheKey.key, sharedResponseTimeout, func(flightCtx context.Context) (*builtResponse, error) {
+	key := cacheKey.key
+	if api.DefersNames(ctx) {
+		// An API key caller must not join a build that may leave names out.
+		key += ":defer-names"
+	}
+	return api.Share(ctx, &responseGroup, key, sharedResponseTimeout, func(flightCtx context.Context) (*builtResponse, error) {
 		waitStart := time.Now()
 		select {
 		case buildSlots <- struct{}{}:

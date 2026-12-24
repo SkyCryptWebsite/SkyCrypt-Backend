@@ -54,7 +54,7 @@ func apiKeyMiddleware(ctx huma.Context, next func(huma.Context)) {
 		}
 		// Cloudflare adds X-Known-Bot: true for verified bots (Discordbot, Googlebot, ...), and the frontend forwards
 		// the visitor's headers. Only trusted behind the frontend's token, so a direct caller can't set it.
-		state := &api.RequestState{PreferStored: c.Get("X-Known-Bot") == "true"}
+		state := &api.RequestState{PreferStored: c.Get("X-Known-Bot") == "true", DeferNames: c.Get("X-Defer-Names") == "true"}
 		next(huma.WithContext(ctx, api.WithRequestState(ctx.Context(), state)))
 		return
 	}

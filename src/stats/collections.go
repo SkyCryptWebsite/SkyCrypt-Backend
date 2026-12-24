@@ -151,11 +151,15 @@ func getCollectionsWithUsernames(userProfile *skycrypttypes.Member, profile *sky
 				memberAmount := memberData.Collections[itemData.Id]
 				totalAmount += memberAmount
 				if memberAmount > 0 {
-					username := usernames[memberId]
-					if username == "" {
+					username, listed := usernames[memberId]
+					uuid := ""
+					if !listed {
 						username = "Unknown"
+					} else if username == "" {
+						uuid = memberId
 					}
 					amounts = append(amounts, models.CollectionCategoryItemAmount{
+						UUID:     uuid,
 						Username: username,
 						Amount:   memberAmount,
 					})

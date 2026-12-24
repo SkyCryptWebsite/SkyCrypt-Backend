@@ -168,3 +168,50 @@ func TestMissingPlayerIsCached(t *testing.T) {
 		t.Fatalf("Mojang called %d times, want 1", got)
 	}
 }
+
+// KnownPlayersContext must answer without waiting for Mojang, have the names on the next call, and stop asking for a
+// player Mojang can't name.
+func TestKnownPlayersDoesNotWaitForMojang(t *testing.T) {
+	const named, nameless = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa02"
+
+	originalClient := HTTPClient
+	t.Cleanup(func() { HTTPClient = originalClient })
+
+	release := make(chan struct{})
+	var calls atomic.Int32
+	HTTPClient = &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls.Add(1)
+			<-release
+			if strings.HasSuffix(req.URL.Path, named) {
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"` + named + `","name":"Named"}`))}, nil
+			}
+			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}),
+	}
+
+	known, pending := KnownPlayersContext(t.Context(), []string{named, nameless})
+	if len(known) != 0 || len(pending) != 2 {
+		t.Fatalf("got known=%v pending=%v, want both pending", known, pending)
+	}
+	close(release)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		known, pending = KnownPlayersContext(t.Context(), []string{named, nameless})
+		if len(pending) == 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(pending) != 0 || known[named] == nil || known[named].Name != "Named" || known[nameless] != nil {
+		t.Fatalf("got known=%v pending=%v, want only Named", known, pending)
+	}
+
+	before := calls.Load()
+	KnownPlayersContext(t.Context(), []string{named, nameless})
+	time.Sleep(50 * time.Millisecond)
+	if after := calls.Load(); after != before {
+		t.Fatalf("asked Mojang %d more times about players already looked up", after-before)
+	}
+}

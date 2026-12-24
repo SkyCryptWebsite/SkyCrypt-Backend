@@ -312,6 +312,79 @@ func ResolvePlayersContext(ctx context.Context, uuids []string) map[string]*mode
 	return resolved
 }
 
+// memberLookupTimeout bounds a background lookup of names no request waits for.
+const memberLookupTimeout = 15 * time.Second
+
+// failedNameTTL is how long a UUID whose name couldn't be looked up counts as nameless, so a profile with such a member
+// isn't rebuilt, and Mojang not asked, on every request.
+const failedNameTTL = 5 * time.Minute
+
+var failedNames = localcache.NewLocalCache[bool](8192)
+
+// KnownPlayersContext returns the players whose names are cached or stored, without waiting for Mojang. Names that
+// aren't cached are looked up in the background, stored ones too since a player may have been renamed. pending lists
+// the players without a name until that finishes.
+func KnownPlayersContext(ctx context.Context, uuids []string) (known map[string]*models.MowojangResponse, pending []string) {
+	known = cachedPlayers(ctx, uuids)
+	uncached := uniqueUnresolvedUUIDs(uuids, known)
+	if len(uncached) == 0 {
+		return known, nil
+	}
+
+	names := store.LookupNames(ctx, uncached)
+	var lookup []string
+	for _, uuid := range uncached {
+		_, failed, _ := failedNames.Get(uuid)
+		if !failed {
+			lookup = append(lookup, uuid)
+		}
+		if name := names[uuid]; name != "" {
+			known[uuid] = &models.MowojangResponse{UUID: uuid, Name: name}
+		} else if !failed {
+			pending = append(pending, uuid)
+		}
+	}
+	if len(lookup) == 0 {
+		return known, nil
+	}
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), memberLookupTimeout)
+		defer cancel()
+		resolved := ResolvePlayersContext(ctx, lookup)
+		for _, uuid := range lookup {
+			if resolved[uuid] == nil {
+				failedNames.Set(uuid, true, failedNameTTL, failedNameTTL)
+			}
+		}
+	}()
+	return known, pending
+}
+
+// cachedPlayers returns the players whose names this process or Redis has.
+func cachedPlayers(ctx context.Context, uuids []string) map[string]*models.MowojangResponse {
+	known := make(map[string]*models.MowojangResponse, len(uuids))
+	keys := make([]string, 0, len(uuids))
+	keyToUUID := make(map[string]string, len(uuids))
+	for _, uuid := range uuids {
+		key := fmt.Sprintf("username:%s", uuid)
+		if name, ok, _ := usernameLocalCache.Get(key); ok && name != "" {
+			known[uuid] = &models.MowojangResponse{UUID: uuid, Name: name}
+			continue
+		}
+		keys = append(keys, key)
+		keyToUUID[key] = uuid
+	}
+	if cache, err := redis.GetManyContext(ctx, keys); err == nil {
+		for key, name := range cache {
+			if name != "" {
+				known[keyToUUID[key]] = &models.MowojangResponse{UUID: keyToUUID[key], Name: name}
+			}
+		}
+	}
+	return known
+}
+
 func GetUsernamesContext(ctx context.Context, uuids []string) map[string]string {
 	usernames := make(map[string]string, len(uuids))
 	keys := make([]string, 0, len(uuids))

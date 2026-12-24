@@ -222,6 +222,38 @@ func LookupName(ctx context.Context, uuidText string) (string, bool) {
 	return *name, true
 }
 
+// LookupNames returns the usernames last seen for uuids, by the uuid as given. Unknown ones are left out.
+func LookupNames(ctx context.Context, uuids []string) map[string]string {
+	pool := postgres()
+	if pool == nil || len(uuids) == 0 {
+		return nil
+	}
+	ids := make([][16]byte, 0, len(uuids))
+	texts := make(map[[16]byte]string, len(uuids))
+	for _, text := range uuids {
+		if id, err := parseUUID(text); err == nil {
+			ids = append(ids, id)
+			texts[id] = text
+		}
+	}
+	rows, err := pool.Query(ctx, `SELECT uuid, username FROM players WHERE uuid = ANY($1) AND username IS NOT NULL`, ids)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	names := make(map[string]string, len(ids))
+	for rows.Next() {
+		var id [16]byte
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return names
+		}
+		names[texts[id]] = name
+	}
+	return names
+}
+
 // SaveResource stores a Hypixel resource body (skyblock items, collections). Only the parent fetches resources.
 func SaveResource(ctx context.Context, name string, body []byte) {
 	pool := postgres()

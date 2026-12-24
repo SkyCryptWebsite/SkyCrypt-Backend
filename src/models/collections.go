@@ -26,6 +26,8 @@ type CollectionCategoryItem struct {
 }
 
 type CollectionCategoryItemAmount struct {
+	// UUID is only set while the name is still being looked up and Username is empty.
+	UUID     string `json:"uuid,omitempty"`
 	Username string `json:"username"`
 	Amount   int    `json:"amount"`
 }
