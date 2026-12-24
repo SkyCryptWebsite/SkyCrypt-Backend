@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"skycrypt/src/security"
+	"skycrypt/src/telemetry"
 	"slices"
 	"strings"
 	"sync"
@@ -409,6 +410,7 @@ func FinalizeRequestMetrics(ctx context.Context, statusCode int, duration time.D
 
 	if Logger != nil {
 		Logger.Info("forensic_request_summary",
+			telemetry.Context(ctx),
 			zap.String("request_id", summary.RequestID),
 			zap.String("method", summary.Method),
 			zap.String("path", summary.Path),

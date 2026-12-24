@@ -8,6 +8,7 @@ import (
 	"skycrypt/src/db"
 	"skycrypt/src/forensics"
 	"skycrypt/src/models"
+	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"time"
 
@@ -130,6 +131,7 @@ func profileNetworth(ctx context.Context, data *profileData) ([]byte, networthTo
 			categoryTotals[categoryID] = category.Total
 		}
 		forensics.Logger.Info("networth_calculated",
+			telemetry.Context(ctx),
 			zap.String("uuid", data.Mowojang.UUID),
 			zap.String("profile_id", data.Profile.ProfileID),
 			zap.Float64("normal", networth.Networth),

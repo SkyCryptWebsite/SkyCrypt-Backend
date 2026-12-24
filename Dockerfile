@@ -53,6 +53,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM alpine:latest
 
 ARG SOURCE_COMMIT=""
+# Release shown on the logs, traces and metrics in ClickStack. RELEASE_CHANNEL is "stable" (sky) or "beta" (cupcake).
+ARG RELEASE_VERSION=""
+ARG RELEASE_CHANNEL=""
 
 # Runtime dependencies only:
 #   tini            PID 1 init process — forwards SIGTERM/SIGINT to Fiber so graceful
@@ -94,6 +97,8 @@ RUN mkdir -p logs cache
 #             promptly so RSS follows live heap more closely.
 #
 ENV SOURCE_COMMIT=$SOURCE_COMMIT \
+    RELEASE_VERSION=$RELEASE_VERSION \
+    RELEASE_CHANNEL=$RELEASE_CHANNEL \
     SKYCRYPT_MEMORY_LIMIT=7GiB \
     GOGC=400 \
     GODEBUG=netdns=go,madvdontneed=1

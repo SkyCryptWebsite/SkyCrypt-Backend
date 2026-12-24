@@ -16,6 +16,7 @@ import (
 	"skycrypt/src/models"
 	"skycrypt/src/security"
 	"skycrypt/src/store"
+	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"strconv"
 	"strings"
@@ -177,6 +178,7 @@ func fetchPlayerFresh(ctx context.Context, uuid string) (*skycrypttypes.Player, 
 	}
 	if utility.IsForensicsEnabled() {
 		forensics.Logger.Info("api_response_parsed",
+			telemetry.Context(ctx),
 			zap.String("api", "GetPlayer"),
 			zap.String("uuid", uuid),
 			zap.Int("response_size_bytes", len(body)),
@@ -262,6 +264,7 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 	}
 	if utility.IsForensicsEnabled() {
 		forensics.Logger.Info("api_response_parsed",
+			telemetry.Context(ctx),
 			zap.String("api", "GetProfiles"),
 			zap.String("uuid", uuid),
 			zap.Int("response_size_bytes", len(body)),
@@ -490,6 +493,7 @@ func withFallback(ctx context.Context, key string, fetch func() ([]byte, error),
 	}
 	if err != nil && utility.IsForensicsEnabled() {
 		forensics.Logger.Warn("upstream_fallback_served",
+			telemetry.Context(ctx),
 			zap.String("key", key),
 			zap.Error(security.RedactError(err)),
 		)

@@ -3,6 +3,7 @@ package forensics
 import (
 	"context"
 	"runtime"
+	"skycrypt/src/telemetry"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -29,6 +30,7 @@ func RequestTracingMiddleware() fiber.Handler {
 		startAlloc := GetAllocBytes()
 
 		Logger.Info("request_started",
+			telemetry.Context(metricsCtx),
 			zap.String("request_id", requestID),
 			zap.String("method", c.Method()),
 			zap.String("path", c.Path()),
@@ -67,9 +69,11 @@ func RequestTracingMiddleware() fiber.Handler {
 		}
 
 		fields := []zap.Field{
+			telemetry.Context(metricsCtx),
 			zap.String("request_id", requestID),
 			zap.String("method", c.Method()),
 			zap.String("path", c.Path()),
+			zap.String("route", telemetry.Route(c)),
 			zap.Int("status_code", statusCode),
 			zap.Duration("duration", duration),
 			zap.Int64("duration_ms", duration.Milliseconds()),

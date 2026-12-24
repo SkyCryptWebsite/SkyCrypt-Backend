@@ -169,6 +169,11 @@ DISABLE_SERVER_API_AUTH="true"
 | `LOG_STDOUT` | Also write forensic JSON logs to stdout when set to `1` | `0` | No |
 | `DOMAIN` | Public backend origin used for generated image/resource URLs | `https://sky.shiiyu.moe` | No |
 | `SOURCE_COMMIT` | Git commit hash exposed by `/api/source`; normally injected by Docker builds | - | No |
+| `HYPERDX_OTLP_ENDPOINT` | Base URL of the OTLP collector (ClickStack/HyperDX), without `/v1/...`. Sends all logs, traces and metrics there; nothing is sent when unset | - | No |
+| `HYPERDX_API_KEY` | HyperDX ingestion key (Team Settings -> API Keys) | - | With `HYPERDX_OTLP_ENDPOINT` |
+| `HYPERDX_TRACE_SAMPLE_RATE` | Share of traces kept for requests that don't come from the frontend, from `0` to `1`. The frontend's are always kept | `0.1` | No |
+| `RELEASE_VERSION` | Version shown in ClickStack; Docker builds in CI set it from `git describe` | short `SOURCE_COMMIT` | No |
+| `RELEASE_CHANNEL` | `stable` (sky) or `beta` (cupcake); shown in ClickStack as environment `production` or `beta`. Set by Docker builds in CI | `production`, or `development` when `DEV=true` | No |
 | `DATABASE_URL` | PostgreSQL connection URL for the fallback cache | - | No |
 | `REDIS_HOST` | Redis server hostname | `localhost` | No |
 | `REDIS_PORT` | Redis server port | `6379` | No |

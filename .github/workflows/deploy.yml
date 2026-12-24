@@ -59,6 +59,13 @@ jobs:
     steps:
       - name: Git checkout
         uses: actions/checkout@v7
+        with:
+          # The version comes from the last tag.
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: echo "version=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
 
       - name: Registry login
         uses: docker/login-action@v4
@@ -85,6 +92,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             SOURCE_COMMIT=${{ github.sha }}
+            RELEASE_VERSION=${{ steps.version.outputs.version }}
+            RELEASE_CHANNEL=${{ github.ref_name == 'prod' && 'stable' || 'beta' }}
 
       - name: Attest Build Provenance
         uses: actions/attest@v4

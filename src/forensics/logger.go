@@ -5,6 +5,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/metrics"
+	"skycrypt/src/telemetry"
 	"time"
 
 	"go.uber.org/zap"
@@ -59,7 +60,10 @@ func InitLogger() {
 	}
 
 	if os.Getenv("LOG_STDOUT") == "1" {
-		cores = append(cores, zapcore.NewCore(jsonEncoder, zapcore.AddSync(os.Stdout), zapcore.DebugLevel))
+		cores = append(cores, zapcore.NewCore(jsonEncoder, zapcore.AddSync(telemetry.Stdout()), zapcore.DebugLevel))
+	}
+	if exported := telemetry.Core(); exported != nil {
+		cores = append(cores, exported)
 	}
 
 	core := zapcore.NewTee(cores...)

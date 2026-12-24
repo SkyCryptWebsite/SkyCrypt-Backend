@@ -18,6 +18,7 @@ import (
 
 	"skycrypt/src/db"
 	"skycrypt/src/security"
+	"skycrypt/src/telemetry"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -69,6 +70,9 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, errors.New("the Wrapped database URL is not valid")
 	}
 	config.MaxConns = 4
+	if telemetry.Enabled() {
+		config.ConnConfig.Tracer = telemetry.PostgresTracer{}
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err

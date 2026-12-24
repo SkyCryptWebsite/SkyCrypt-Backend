@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"skycrypt/src/forensics"
+	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"time"
 )
@@ -30,4 +31,5 @@ func init() {
 	if utility.IsForensicsEnabled() {
 		HTTPClient.Transport = forensics.InstrumentedRoundTripper(baseTransport)
 	}
+	HTTPClient.Transport = telemetry.Transport(HTTPClient.Transport)
 }

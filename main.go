@@ -13,6 +13,7 @@ import (
 	"skycrypt/src/hypixelsync"
 	"skycrypt/src/routes"
 	"skycrypt/src/security"
+	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"strconv"
 	"strings"
@@ -32,6 +33,10 @@ func main() {
 	if err != nil {
 		fmt.Println("[SKYCRYPT] No .env file found, relying on environment variables")
 	}
+	// Before anything else logs, and deferred first so it also sends what a failed setup logged.
+	telemetry.Init()
+	defer telemetry.Shutdown()
+
 	configureMemoryLimit(preforkEnabled())
 
 	if utility.IsForensicsEnabled() {
@@ -61,7 +66,10 @@ func main() {
 	err = src.SetupApplication()
 	if err != nil {
 		if utility.IsForensicsEnabled() {
-			forensics.PrintFatal(fmt.Sprintf("Application setup failed: %v", err), zap.Error(err))
+			// Not PrintFatal: that exits at once, before the deferred flushes. The panic below ends the process.
+			forensics.PrintError(fmt.Sprintf("Application setup failed: %v", err), zap.Error(err))
+		} else {
+			telemetry.Logger().Error("Application setup failed", zap.Error(err))
 		}
 
 		panic(err)
@@ -73,6 +81,10 @@ func main() {
 
 	prefork := preforkEnabled()
 	app := fiber.New(newAppConfig())
+
+	if telemetry.Enabled() {
+		app.Use(telemetry.RequestMiddleware(!utility.IsForensicsEnabled()))
+	}
 
 	// ========== FORENSIC REQUEST TRACING (MUST BE BEFORE RECOVER) ==========
 	if utility.IsForensicsEnabled() {
@@ -142,16 +154,20 @@ func newRecoverMiddleware() fiber.Handler {
 			panicDetail := security.RedactString(fmt.Sprintf("%v", err))
 			redactedStack := security.RedactString(string(stack))
 			redactedURL := forensics.RedactURL(c.OriginalURL())
-			fmt.Printf("\033[31m\n========== FATAL PANIC ==========\nPANIC: %s\n\nSTACK TRACE:\n%s\n==================================\033[0m\n", panicDetail, redactedStack)
+			// To stderr, which telemetry doesn't export line by line: the record below has it in one piece.
+			fmt.Fprintf(os.Stderr, "\033[31m\n========== FATAL PANIC ==========\nPANIC: %s\n\nSTACK TRACE:\n%s\n==================================\033[0m\n", panicDetail, redactedStack)
 
+			logger := telemetry.Logger()
 			if utility.IsForensicsEnabled() {
-				forensics.Logger.Error("panic_recovered",
-					zap.String("error", panicDetail),
-					zap.String("url", redactedURL),
-					zap.String("method", c.Method()),
-					zap.String("stack_trace", redactedStack),
-				)
+				logger = forensics.Logger
 			}
+			logger.Error("panic_recovered",
+				telemetry.Context(c.Context()),
+				zap.String("error", panicDetail),
+				zap.String("url", redactedURL),
+				zap.String("method", c.Method()),
+				zap.String("stack_trace", redactedStack),
+			)
 
 			// Reported in the background so the 500 doesn't wait on Discord.
 			go func() {

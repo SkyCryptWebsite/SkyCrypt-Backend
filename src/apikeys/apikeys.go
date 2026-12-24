@@ -16,6 +16,7 @@ import (
 	"os"
 	"skycrypt/src/db"
 	"skycrypt/src/localcache"
+	"skycrypt/src/telemetry"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,7 +35,7 @@ const (
 	syncBatchSize = 500
 )
 
-var httpClient = &http.Client{Timeout: 5 * time.Second}
+var httpClient = &http.Client{Transport: telemetry.FrontendTransport(), Timeout: 5 * time.Second}
 var verifyGroup singleflight.Group
 
 // Key is the part of a better-auth API key the backend needs.

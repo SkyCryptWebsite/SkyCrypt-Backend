@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"skycrypt/src/forensics"
+	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"sync"
 	"time"
@@ -34,6 +35,9 @@ func InitPostgres(url string) error {
 		config.MaxConnIdleTime = time.Minute
 	} else {
 		config.MaxConns = 8
+	}
+	if telemetry.Enabled() {
+		config.ConnConfig.Tracer = telemetry.PostgresTracer{}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

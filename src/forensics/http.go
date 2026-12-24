@@ -3,6 +3,7 @@ package forensics
 import (
 	"net/http"
 	"skycrypt/src/security"
+	"skycrypt/src/telemetry"
 	"time"
 
 	"go.uber.org/zap"
@@ -136,6 +137,7 @@ func (lrt *loggingRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 	redactedURL := RedactURL(req.URL.String())
 
 	Logger.Debug("http_roundtrip_start",
+		telemetry.Context(req.Context()),
 		zap.String("method", req.Method),
 		zap.String("url", redactedURL),
 		zap.String("host", security.RedactString(req.URL.Host)),
@@ -149,6 +151,7 @@ func (lrt *loggingRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 		// The raw error only feeds counters (a timeout is told apart from other failures); logs get the redacted one.
 		RecordHTTPDependency(req.Context(), req.Method, redactedURL, 0, duration, err)
 		Logger.Error("http_roundtrip_error",
+			telemetry.Context(req.Context()),
 			zap.String("method", req.Method),
 			zap.String("url", redactedURL),
 			zap.Error(redactedErr),
@@ -168,6 +171,7 @@ func (lrt *loggingRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 	}
 
 	Logger.Log(logLevel, "http_roundtrip_completed",
+		telemetry.Context(req.Context()),
 		zap.String("method", req.Method),
 		zap.String("url", redactedURL),
 		zap.String("host", security.RedactString(req.URL.Host)),
@@ -179,6 +183,7 @@ func (lrt *loggingRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 
 	if duration > 100*time.Millisecond {
 		Logger.Warn("slow_http_request",
+			telemetry.Context(req.Context()),
 			zap.String("method", req.Method),
 			zap.String("url", redactedURL),
 			zap.Duration("duration", duration),
@@ -188,6 +193,7 @@ func (lrt *loggingRoundTripper) RoundTrip(req *http.Request) (*http.Response, er
 
 	if duration > 1*time.Second {
 		Logger.Error("critical_slow_http_request",
+			telemetry.Context(req.Context()),
 			zap.String("method", req.Method),
 			zap.String("url", redactedURL),
 			zap.Duration("duration", duration),

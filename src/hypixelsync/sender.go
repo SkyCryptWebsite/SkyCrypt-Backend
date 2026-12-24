@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"skycrypt/src/db"
+	"skycrypt/src/telemetry"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -34,7 +35,7 @@ const (
 // maxBatchBytes is the partner's limit on one batch's encoded JSON. A variable so tests can lower it.
 var maxBatchBytes = 64 << 20
 
-var sendClient = &http.Client{Timeout: sendTimeout}
+var sendClient = &http.Client{Transport: telemetry.Transport(nil), Timeout: sendTimeout}
 
 func outboxKey(project string) string { return outboxPrefix + project }
 
