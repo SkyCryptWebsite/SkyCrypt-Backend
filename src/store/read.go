@@ -190,21 +190,25 @@ func LoadPlayer(ctx context.Context, uuidText string) ([]byte, time.Time, bool) 
 	return body, *fetchedAt, true
 }
 
-// LookupUUID returns the uuid and username last seen for a username, ignoring case.
-func LookupUUID(ctx context.Context, username string) (string, string, bool) {
+// LookupUUID returns the uuid and username last seen for a username, ignoring case, and when it was seen.
+func LookupUUID(ctx context.Context, username string) (string, string, time.Time, bool) {
 	pool := postgres()
 	if pool == nil {
-		return "", "", false
+		return "", "", time.Time{}, false
 	}
 
 	var uuid [16]byte
 	var name string
-	err := pool.QueryRow(ctx, `SELECT uuid, username FROM players WHERE lower(username) = lower($1)
-		ORDER BY name_seen_at DESC NULLS LAST LIMIT 1`, username).Scan(&uuid, &name)
+	var seenAt *time.Time
+	err := pool.QueryRow(ctx, `SELECT uuid, username, name_seen_at FROM players WHERE lower(username) = lower($1)
+		ORDER BY name_seen_at DESC NULLS LAST LIMIT 1`, username).Scan(&uuid, &name, &seenAt)
 	if err != nil {
-		return "", "", false
+		return "", "", time.Time{}, false
 	}
-	return formatUUID(uuid), name, true
+	if seenAt == nil {
+		seenAt = &time.Time{}
+	}
+	return formatUUID(uuid), name, *seenAt, true
 }
 
 // LookupName returns the username last seen for a uuid.

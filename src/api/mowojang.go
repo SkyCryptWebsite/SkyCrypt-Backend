@@ -132,6 +132,17 @@ func GetUUIDContext(ctx context.Context, username string, throwAnError ...bool) 
 		return "", nil
 	}
 
+	if maxAge := StoredMaxAge(ctx); maxAge > 0 {
+		if uuid, name, seenAt, ok := store.LookupUUID(ctx, username); ok && time.Since(seenAt) < maxAge {
+			// Not cached under the username: requests for current data must still ask who has it now.
+			nameKey := fmt.Sprintf("username:%s", uuid)
+			if _, known, _ := usernameLocalCache.Get(nameKey); !known {
+				usernameLocalCache.Set(nameKey, name, storedNameCacheTTL, storedNameCacheTTL)
+			}
+			return uuid, nil
+		}
+	}
+
 	// Concurrent lookups of one name share a single Mojang call.
 	return Share(ctx, &uuidLookupGroup, fmt.Sprintf("%s:%t", key, shouldThrowError), 15*time.Second, func(ctx context.Context) (string, error) {
 		return fetchUUID(ctx, username, shouldThrowError)
@@ -527,7 +538,7 @@ func getUUIDFromMojangContext(ctx context.Context, username string, shouldThrowE
 			_ = resp.Body.Close()
 		}
 		// Both mowojang and Mojang failed: the last known identity is better than none.
-		if uuid, _, ok := store.LookupUUID(ctx, username); ok {
+		if uuid, _, _, ok := store.LookupUUID(ctx, username); ok {
 			return uuid, nil
 		}
 		if err == nil {

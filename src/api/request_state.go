@@ -18,10 +18,11 @@ var ErrNotCached = errors.New("data isn't cached and the caller may not fetch it
 type RequestState struct {
 	// CacheOnly stops requests to Hypixel: Hypixel's policy forbids proxying it for third parties.
 	CacheOnly bool
-	// PreferStored serves the last stored copy when it is younger than preferStoredMaxAge, and only asks Hypixel
-	// without one. Set for crawlers and link previews Cloudflare verified (X-Known-Bot), which made most cold
-	// builds: a preview doesn't need data fresher than a day, and the stored copy costs no Hypixel request.
-	PreferStored bool
+	// StoredMaxAge serves the last stored copy when it is younger than this, and only asks Hypixel without one. 0
+	// always asks. Set for crawlers and link previews Cloudflare verified (X-Known-Bot), which made most cold builds,
+	// and for the frontend's embeds, which every profile page waits for: neither needs current data, and the stored
+	// copy costs no Hypixel request.
+	StoredMaxAge time.Duration
 	// DeferNames answers without the names of coop members nobody has looked up yet, instead of waiting for Mojang.
 	// Set for our frontend (X-Defer-Names), which looks them up when it shows them; API key callers always get
 	// complete names.
@@ -108,7 +109,7 @@ func Share[T any](ctx context.Context, group *singleflight.Group, key string, ti
 	led := false
 	result, err, _ := group.Do(flightKey(ctx, key), func() (interface{}, error) {
 		led = true
-		flightState := &RequestState{CacheOnly: isCacheOnly(ctx), PreferStored: prefersStored(ctx), DeferNames: DefersNames(ctx)}
+		flightState := &RequestState{CacheOnly: isCacheOnly(ctx), StoredMaxAge: StoredMaxAge(ctx), DeferNames: DefersNames(ctx)}
 		flightCtx, cancel := context.WithTimeout(context.WithoutCancel(WithRequestState(ctx, flightState)), timeout)
 		defer cancel()
 
@@ -152,19 +153,22 @@ func DefersNames(ctx context.Context) bool {
 	return state != nil && state.DeferNames
 }
 
-func prefersStored(ctx context.Context) bool {
-	state := requestState(ctx)
-	return state != nil && state.PreferStored
+// StoredMaxAge is how old stored data the caller accepts, 0 for none; see RequestState.StoredMaxAge.
+func StoredMaxAge(ctx context.Context) time.Duration {
+	if state := requestState(ctx); state != nil {
+		return state.StoredMaxAge
+	}
+	return 0
 }
 
-// flightKey keeps cache-only, stored-first and fetching callers out of each other's singleflight calls, so a person
-// never gets the day-old data a bot's call was built from.
+// flightKey keeps cache-only, stored-first and fetching callers out of each other's singleflight calls, so a page
+// never gets the old data a bot's or an embed's call was built from.
 func flightKey(ctx context.Context, key string) string {
 	if isCacheOnly(ctx) {
 		return key + ":cache-only"
 	}
-	if prefersStored(ctx) {
-		return key + ":stored"
+	if maxAge := StoredMaxAge(ctx); maxAge > 0 {
+		return key + ":stored:" + maxAge.String()
 	}
 	return key
 }

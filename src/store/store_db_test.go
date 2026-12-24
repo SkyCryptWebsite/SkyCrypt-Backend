@@ -406,7 +406,7 @@ func TestImportLegacyMovesEveryKindAndDropsTheTable(t *testing.T) {
 	if body, _, ok := LoadPlayer(ctx, alice); !ok || strings.Contains(string(body), "dropped") || !strings.Contains(string(body), "ADMIN") {
 		t.Fatalf("player: %s %v", body, ok)
 	}
-	if uuid, name, ok := LookupUUID(ctx, "ALICE"); !ok || uuid != alice || name != "Alice" {
+	if uuid, name, seenAt, ok := LookupUUID(ctx, "ALICE"); !ok || seenAt.IsZero() || uuid != alice || name != "Alice" {
 		t.Fatalf("alice identity: %s %s %v", uuid, name, ok)
 	}
 	if name, ok := LookupName(ctx, bob); !ok || name != "Bob" {

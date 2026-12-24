@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humafiber"
@@ -46,6 +47,38 @@ func TestMiddlewareReplacesWrittenError(t *testing.T) {
 	}
 	if response.StatusCode != fiber.StatusNotFound || got.Code != codeNotCached || response.Header.Get(fiber.HeaderContentType) != "application/problem+json" {
 		t.Fatalf("status %d, body %q", response.StatusCode, body)
+	}
+}
+
+// Only the frontend's embeds, and bots, may be answered with old data.
+func TestStoredMaxAgePerRequest(t *testing.T) {
+	t.Setenv("SERVER_API_TOKEN", "token")
+	for _, test := range []struct {
+		path, bot string
+		want      time.Duration
+	}{
+		{"/api/embed/x", "", embedStoredMaxAge},
+		{"/api/embed/x", "true", embedStoredMaxAge},
+		{"/api/stats/x", "", 0},
+		{"/api/stats/x", "true", botStoredMaxAge},
+	} {
+		app := fiber.New()
+		humaAPI := humafiber.New(app, huma.DefaultConfig("test", "1"))
+		got := time.Duration(-1)
+		huma.Register(humaAPI, huma.Operation{Method: fiber.MethodGet, Path: test.path, Middlewares: huma.Middlewares{apiKeyMiddleware}},
+			func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+				got = api.StoredMaxAge(ctx)
+				return nil, nil
+			})
+		request := httptest.NewRequest("GET", test.path, nil)
+		request.Header.Set("X-API-Token", "token")
+		request.Header.Set("X-Known-Bot", test.bot)
+		if _, err := app.Test(request); err != nil {
+			t.Fatal(err)
+		}
+		if got != test.want {
+			t.Errorf("%s with X-Known-Bot %q accepts data %s old, want %s", test.path, test.bot, got, test.want)
+		}
 	}
 }
 
