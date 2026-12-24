@@ -2,10 +2,12 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"runtime"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
+	"slices"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	"golang.org/x/sync/errgroup"
@@ -98,7 +100,9 @@ func GetOwnedMuseumSkillGear(museumData *skycrypttypes.Museum, enabledPacks ...[
 
 	var entries []skycrypttypes.MuseumItem
 	if museumData.Items != nil {
-		for itemId, itemData := range *museumData.Items {
+		// In a fixed order: which of two equal items the gear sections pick depends on it.
+		for _, itemId := range slices.Sorted(maps.Keys(*museumData.Items)) {
+			itemData := (*museumData.Items)[itemId]
 			if !itemData.Borrowing && museumEntryMayHoldSkillGear(itemId) {
 				entries = append(entries, itemData)
 			}

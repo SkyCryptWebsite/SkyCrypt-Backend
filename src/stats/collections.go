@@ -1,12 +1,15 @@
 package stats
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"skycrypt/src/api"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
+	"slices"
+	"strings"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
@@ -69,15 +72,10 @@ func getBossCollections(userProfile *skycrypttypes.Member) models.CollectionCate
 	}
 
 	kuudraAmounts := []models.CollectionCategoryItemAmount{}
-	for tier := range constants.KUUDRA_COMPLETIONS_MULTIPLIER {
-		amounts := userProfile.CrimsonIsle.Kuudra
-		if tier == "none" {
-			tier = "basic"
-		}
-
+	for _, tier := range constants.KUUDRA_TIER_ORDER {
 		kuudraAmounts = append(kuudraAmounts, models.CollectionCategoryItemAmount{
-			Username: utility.TitleCase(tier),
-			Amount:   amounts[tier],
+			Username: constants.KUUDRA_TIERS[tier].Name,
+			Amount:   userProfile.CrimsonIsle.Kuudra[tier],
 		})
 	}
 
@@ -163,6 +161,10 @@ func getCollectionsWithUsernames(userProfile *skycrypttypes.Member, profile *sky
 					})
 				}
 			}
+
+			slices.SortFunc(amounts, func(a, b models.CollectionCategoryItemAmount) int {
+				return cmp.Or(cmp.Compare(b.Amount, a.Amount), strings.Compare(a.Username, b.Username))
+			})
 
 			tier := 0
 			for _, tierData := range itemData.Tiers {

@@ -2,10 +2,12 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	stats "skycrypt/src/stats/leveling"
 	"skycrypt/src/utility"
+	"slices"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
@@ -112,8 +114,8 @@ func getMostDamage(data *skycrypttypes.DungeonData, floorID string) models.MostD
 	}
 
 	maxDamage, mostDamageClass := 0.0, ""
-	for className, field := range damageFields {
-		if dmg, ok := field[floorID]; ok && dmg > maxDamage {
+	for _, className := range slices.Sorted(maps.Keys(damageFields)) {
+		if dmg, ok := damageFields[className][floorID]; ok && dmg > maxDamage {
 			maxDamage = dmg
 			mostDamageClass = className
 		}
@@ -175,7 +177,9 @@ func getClassData(userProfile *skycrypttypes.Member) models.ClassData {
 	}
 
 	classLevelSum, classLevelWithProgressSum := 0, 0.0
-	for class, skill := range userProfile.Dungeons.Classes {
+	// In a fixed order: summing floats in map order changes the last digits from one build to the next.
+	for _, class := range slices.Sorted(maps.Keys(userProfile.Dungeons.Classes)) {
+		skill := userProfile.Dungeons.Classes[class]
 		output.TotalExperience += skill.Experience
 		output.Classes[class] = stats.GetLevelByXp(int(skill.Experience), &stats.ExtraSkillData{Type: "dungeoneering", Texture: class})
 		classLevelSum += output.Classes[class].Level

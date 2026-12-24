@@ -2,6 +2,7 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
@@ -98,7 +99,8 @@ func GetMinions(profile *skycrypttypes.Profile) *models.MinionsOutput {
 		}
 
 		totalTiers := 0
-		for minionId, minionData := range categoryData {
+		for _, minionId := range slices.Sorted(maps.Keys(categoryData)) {
+			minionData := categoryData[minionId]
 			name := minionData.Name
 			if name == "" {
 				name = utility.TitleCase(minionId)
@@ -114,14 +116,14 @@ func GetMinions(profile *skycrypttypes.Profile) *models.MinionsOutput {
 				craftedTiers = []int{}
 			}
 
-			minionData := models.Minion{
+			minion := models.Minion{
 				Name:    name,
 				Texture: fmt.Sprintf("%s%s", utility.GetDomain(), minionData.Texture),
 				MaxTier: maxTier,
 				Tiers:   craftedTiers,
 			}
 
-			category.Minions = append(category.Minions, minionData)
+			category.Minions = append(category.Minions, minion)
 
 			totalTiers += maxTier
 			category.MaxedTiers += len(craftedMinions[minionId])

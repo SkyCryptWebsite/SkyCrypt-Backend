@@ -2,6 +2,7 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	notenoughupdates "skycrypt/src/NotEnoughUpdates"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
@@ -50,7 +51,8 @@ func getVisitors(gardenData *skycrypttypes.Garden) models.Visitors {
 
 func getCropMilestones(gardenData *skycrypttypes.Garden) []models.CropMilestone {
 	milestones := make([]models.CropMilestone, 0, len(gardenData.ResourcesCollected))
-	for cropId, cropName := range constants.CROPS {
+	for _, cropId := range slices.Sorted(maps.Keys(constants.CROPS)) {
+		cropName := constants.CROPS[cropId]
 		texture := fmt.Sprintf("%s/api/item/%s", utility.GetDomain(), constants.CROP_TEXTURES[cropId])
 
 		milestones = append(milestones, models.CropMilestone{
@@ -67,7 +69,8 @@ func getCropMilestones(gardenData *skycrypttypes.Garden) []models.CropMilestone 
 
 func getCropUpgrades(gardenData *skycrypttypes.Garden) []models.CropUpgrade {
 	upgrades := make([]models.CropUpgrade, 0, len(gardenData.CropUpgradeLevels))
-	for cropId, cropName := range constants.CROPS {
+	for _, cropId := range slices.Sorted(maps.Keys(constants.CROPS)) {
+		cropName := constants.CROPS[cropId]
 		experience := stats.GetSkillExperience("crop_upgrade", int(gardenData.CropUpgradeLevels[cropId]))
 		texture := fmt.Sprintf("%s/api/item/%s", utility.GetDomain(), constants.CROP_TEXTURES[cropId])
 

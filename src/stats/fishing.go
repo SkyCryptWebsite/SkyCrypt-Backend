@@ -2,10 +2,12 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	statsItems "skycrypt/src/stats/items"
 	"skycrypt/src/utility"
+	"slices"
 	"strings"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
@@ -34,7 +36,8 @@ func getTrophyFishProgress(userProfile *skycrypttypes.Member) []models.TrophyFis
 
 func getTrophyFish(userProfile *skycrypttypes.Member) models.TrophyFishOutput {
 	output := []models.TrophyFish{}
-	for id, data := range constants.TROPHY_FISH {
+	for _, id := range slices.Sorted(maps.Keys(constants.TROPHY_FISH)) {
+		data := constants.TROPHY_FISH[id]
 		tf := models.TrophyFish{
 			Id:          id,
 			Name:        data.DisplayName,

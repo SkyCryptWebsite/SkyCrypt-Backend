@@ -79,6 +79,8 @@ func getCategories(itemType string, item skycrypttypes.Item) []string {
 			}
 		}
 	}
+	// Gear is ordered by an item's first category, which map order would change from one build to the next.
+	slices.Sort(categories)
 
 	return append(categories, constants.TYPE_TO_CATEGORIES[itemType]...)
 }

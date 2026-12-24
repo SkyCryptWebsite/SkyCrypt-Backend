@@ -1,10 +1,13 @@
 package stats
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
+	"slices"
 	"strings"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
@@ -12,19 +15,18 @@ import (
 
 func getEssence(userProfile *skycrypttypes.Member) []models.MiscEssence {
 	essence := make([]models.MiscEssence, 0, len(constants.ESSENCE))
-	for essenceId, essenceData := range constants.ESSENCE {
+	for _, essenceId := range slices.Sorted(maps.Keys(constants.ESSENCE)) {
+		essenceData := constants.ESSENCE[essenceId]
 		amount := userProfile.Currencies.Essence[strings.ToUpper(essenceId)].Current
 		if essenceId == "fossil" {
 			amount = int(userProfile.GlaciteTunnels.FossilDust)
 		}
 
-		essenceData := models.MiscEssence{
+		essence = append(essence, models.MiscEssence{
 			Name:    essenceData.Name,
 			Texture: fmt.Sprintf("%s%s", utility.GetDomain(), essenceData.Texture),
 			Amount:  amount,
-		}
-
-		essence = append(essence, essenceData)
+		})
 	}
 
 	return essence
@@ -67,12 +69,22 @@ func getKills(userProfile *skycrypttypes.Member) models.MiscKills {
 		})
 	}
 
+	sortKills(kills)
+	sortKills(deaths)
+
 	return models.MiscKills{
 		TotalKills:  totalKills,
 		TotalDeaths: totalDeaths,
 		Kills:       kills,
 		Deaths:      deaths,
 	}
+}
+
+// sortKills puts the highest amounts first, and mobs with the same amount in name order.
+func sortKills(kills []models.MiscKill) {
+	slices.SortFunc(kills, func(a, b models.MiscKill) int {
+		return cmp.Or(cmp.Compare(b.Amount, a.Amount), strings.Compare(a.Name, b.Name))
+	})
 }
 
 func getGifts(userProfile *skycrypttypes.Member) models.MiscGifts {

@@ -1,7 +1,9 @@
 package stats
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	notenoughupdates "skycrypt/src/NotEnoughUpdates"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
@@ -195,6 +197,7 @@ func getForge(userProfile *skycrypttypes.Member) []models.ForgeOutput {
 		})
 	}
 
+	slices.SortFunc(output, func(a, b models.ForgeOutput) int { return cmp.Compare(a.Slot, b.Slot) })
 	return output
 }
 
@@ -210,7 +213,8 @@ func getGlaciteTunnels(userProfile *skycrypttypes.Member) models.GlaciteTunnels 
 	}
 
 	found := 0
-	for corpseId, corpseTexture := range constants.CORPSES {
+	for _, corpseId := range slices.Sorted(maps.Keys(constants.CORPSES)) {
+		corpseTexture := constants.CORPSES[corpseId]
 		found += userProfile.GlaciteTunnels.CorpsesLooted[corpseId]
 		corpseData := models.Corpse{
 			Amount:  userProfile.GlaciteTunnels.CorpsesLooted[corpseId],

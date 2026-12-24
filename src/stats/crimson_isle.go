@@ -2,9 +2,11 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
+	"slices"
 	"strings"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
@@ -29,11 +31,7 @@ func GetKuudraCompletions(userProfile *skycrypttypes.Member) int {
 
 func getKuudra(userProfile *skycrypttypes.Member) models.CrimsonIsleKuudra {
 	tiers, totalKills := []models.CrimsonIsleKuudraTier{}, 0
-	for kuudraId := range constants.KUUDRA_TIERS {
-		if kuudraId == "total" || strings.HasPrefix(kuudraId, "highest") {
-			continue
-		}
-
+	for _, kuudraId := range constants.KUUDRA_TIER_ORDER {
 		tier := models.CrimsonIsleKuudraTier{
 			Name:    constants.KUUDRA_TIERS[kuudraId].Name,
 			Id:      kuudraId,
@@ -69,7 +67,8 @@ func getDojoRank(points int) string {
 
 func getDojo(userProfile *skycrypttypes.Member) models.CrimsonIsleDojo {
 	totalPoints, challenges := 0, []models.CrimsonIsleDojoChallenge{}
-	for challengeId, challengeData := range constants.DOJO {
+	for _, challengeId := range slices.Sorted(maps.Keys(constants.DOJO)) {
+		challengeData := constants.DOJO[challengeId]
 		points := userProfile.CrimsonIsle.Dojo[fmt.Sprintf("dojo_points_%s", challengeId)]
 		time := userProfile.CrimsonIsle.Dojo[fmt.Sprintf("dojo_time_%s", challengeId)]
 		challenge := models.CrimsonIsleDojoChallenge{

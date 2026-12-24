@@ -8,6 +8,9 @@ var KUUDRA_COMPLETIONS_MULTIPLIER = map[string]int{
 	"infernal": 5,
 }
 
+// KUUDRA_TIER_ORDER lists the tiers from easiest to hardest.
+var KUUDRA_TIER_ORDER = []string{"none", "hot", "burning", "fiery", "infernal"}
+
 type kuudraTier struct {
 	Name    string
 	Texture string
