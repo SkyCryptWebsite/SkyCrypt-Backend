@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -344,13 +345,28 @@ func lostBoards(ctx context.Context, client *redis.Client) ([]string, error) {
 	return client.SMembers(ctx, lostKey).Result()
 }
 
+type topEntry struct {
+	score   float64
+	id      int64
+	profile bool
+}
+
+func (e topEntry) entity() string {
+	if e.profile {
+		return profileEntity(e.id)
+	}
+	return memberEntity(e.id)
+}
+
 // topEntries is a min-heap that keeps the best entries of one board while scanning.
-type topEntries []redis.Z
+type topEntries []topEntry
 
 func (t topEntries) Len() int           { return len(t) }
-func (t topEntries) Less(i, j int) bool { return t[i].Score < t[j].Score }
+func (t topEntries) Less(i, j int) bool { return t[i].score < t[j].score }
 func (t topEntries) Swap(i, j int)      { t[i], t[j] = t[j], t[i] }
-func (t *topEntries) Push(x any)        { *t = append(*t, x.(redis.Z)) }
+
+// Push and Pop are only here for heap.Interface: add uses heap.Fix, which doesn't box every entry.
+func (t *topEntries) Push(x any) { *t = append(*t, x.(topEntry)) }
 func (t *topEntries) Pop() any {
 	old := *t
 	last := old[len(old)-1]
@@ -358,49 +374,63 @@ func (t *topEntries) Pop() any {
 	return last
 }
 
-type boardSet struct {
-	size   int
-	boards map[string]*topEntries
-	// keys caches boardKey per stat and mode: building two keys for every value of every record was a large part of
-	// what a rebuild allocated.
-	keys map[[2]string]string
-}
-
-func (b *boardSet) key(stat, mode string) string {
-	parts := [2]string{stat, mode}
-	if key, ok := b.keys[parts]; ok {
-		return key
-	}
-	if b.keys == nil {
-		b.keys = map[[2]string]string{}
-	}
-	key := boardKey(stat, mode)
-	b.keys[parts] = key
-	return key
-}
-
-func (b *boardSet) add(board string, score float64, entity string) {
-	top, ok := b.boards[board]
-	if !ok {
-		top = &topEntries{}
-		b.boards[board] = top
-	}
-	if top.Len() < b.size {
-		heap.Push(top, redis.Z{Score: score, Member: entity})
+func (t *topEntries) add(entry topEntry, size int) {
+	if len(*t) < size {
+		*t = append(*t, entry)
+		heap.Fix(t, len(*t)-1)
 		return
 	}
-	if score > (*top)[0].Score {
-		(*top)[0] = redis.Z{Score: score, Member: entity}
-		heap.Fix(top, 0)
+	if entry.score > (*t)[0].score {
+		(*t)[0] = entry
+		heap.Fix(t, 0)
 	}
 }
 
-func (b *boardSet) addRecord(entity string, mode int16, values valueSet) {
-	modeName := modeNames[mode]
-	for key, value := range values {
-		score := boardScore(key, value.value)
-		b.add(b.key(key, "all"), score, entity)
-		b.add(b.key(key, modeName), score, entity)
+// statTops is the top of one stat's boards, in the order of Modes.
+type statTops struct {
+	key       string
+	ascending bool
+	modes     []topEntries
+}
+
+// boardSet collects the top of every board. Stats are looked up by their number, not their name: a rebuild adds every
+// value of every record, and building board names and maps for them was most of its time.
+type boardSet struct {
+	size  int
+	stats []*statTops
+}
+
+func (b *boardSet) stat(ctx context.Context, id int32) (*statTops, error) {
+	if id >= 0 && int(id) < len(b.stats) && b.stats[id] != nil {
+		return b.stats[id], nil
+	}
+	key, err := statKeyName(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if missing := int(id) + 1 - len(b.stats); missing > 0 {
+		b.stats = append(b.stats, make([]*statTops, missing)...)
+	}
+	b.stats[id] = &statTops{key: key, ascending: Ascending(key), modes: make([]topEntries, len(Modes))}
+	return b.stats[id], nil
+}
+
+func (b *boardSet) addRecord(ctx context.Context, id int64, profile bool, mode int16, values []storedValue) {
+	own := slices.Index(Modes, modeNames[mode])
+	for _, v := range values {
+		stat, err := b.stat(ctx, v.id)
+		if err != nil {
+			// A damaged record, which must not keep the boards from being rebuilt.
+			continue
+		}
+		entry := topEntry{score: float64(v.value), id: id, profile: profile}
+		if stat.ascending {
+			entry.score = -entry.score
+		}
+		stat.modes[0].add(entry, b.size)
+		if own > 0 {
+			stat.modes[own].add(entry, b.size)
+		}
 	}
 }
 
@@ -432,24 +462,28 @@ func rebuildBoards(ctx context.Context) error {
 	}()
 
 	start := time.Now()
-	set := &boardSet{size: int(BoardSize()), boards: map[string]*topEntries{}}
+	// Up front, so that a stat isn't left out, and its boards deleted, because its name couldn't be read midway.
+	if err := loadStatKeys(ctx); err != nil {
+		return err
+	}
+	set := &boardSet{size: int(BoardSize())}
 	records := 0
-	if err := scanRecords(ctx, pool, `SELECT m.id, p.game_mode, v.seen_at, v.data FROM member_values v
+	if err := scanRecords(ctx, pool, `SELECT m.id, p.game_mode, v.data FROM member_values v
 			JOIN profile_members m ON m.id = v.member_id
 			JOIN profiles p USING (profile_id)
 			LEFT JOIN lb_hidden h ON h.uuid = m.player_uuid
 			WHERE m.removed_at IS NULL AND p.deleted_at IS NULL AND h.uuid IS NULL`,
-		func(id int64, mode int16, values valueSet) {
-			set.addRecord(memberEntity(id), mode, values)
+		func(id int64, mode int16, values []storedValue) {
 			records++
+			set.addRecord(ctx, id, false, mode, values)
 		}); err != nil {
 		return err
 	}
-	if err := scanRecords(ctx, pool, `SELECT p.id, p.game_mode, v.seen_at, v.data FROM profile_values v
+	if err := scanRecords(ctx, pool, `SELECT p.id, p.game_mode, v.data FROM profile_values v
 			JOIN profiles p USING (profile_id) WHERE p.deleted_at IS NULL AND v.ranked`,
-		func(id int64, mode int16, values valueSet) {
-			set.addRecord(profileEntity(id), mode, values)
+		func(id int64, mode int16, values []storedValue) {
 			records++
+			set.addRecord(ctx, id, true, mode, values)
 		}); err != nil {
 		return err
 	}
@@ -458,18 +492,31 @@ func rebuildBoards(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	written := make(map[string]bool, len(set.boards))
+	written := map[string]bool{}
 	pipe := client.Pipeline()
-	for board, top := range set.boards {
-		temp := board + ":rebuild"
-		pipe.Del(ctx, temp)
-		pipe.ZAdd(ctx, temp, (*top)...)
-		pipe.Rename(ctx, temp, board)
-		pipe.SAdd(ctx, boardsKey, board)
-		written[board] = true
-		if pipe.Len() >= 400 {
-			if _, err := pipe.Exec(ctx); err != nil {
-				return err
+	for _, stat := range set.stats {
+		if stat == nil {
+			continue
+		}
+		for i, top := range stat.modes {
+			if len(top) == 0 {
+				continue
+			}
+			board := boardKey(stat.key, Modes[i])
+			entries := make([]redis.Z, len(top))
+			for j, entry := range top {
+				entries[j] = redis.Z{Score: entry.score, Member: entry.entity()}
+			}
+			temp := board + ":rebuild"
+			pipe.Del(ctx, temp)
+			pipe.ZAdd(ctx, temp, entries...)
+			pipe.Rename(ctx, temp, board)
+			pipe.SAdd(ctx, boardsKey, board)
+			written[board] = true
+			if pipe.Len() >= 400 {
+				if _, err := pipe.Exec(ctx); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -578,24 +625,26 @@ func sweepHidden(ctx context.Context) error {
 	return nil
 }
 
-func scanRecords(ctx context.Context, pool *pgxpool.Pool, sql string, each func(int64, int16, valueSet)) error {
+// scanRecords calls each with every record of a query. values is reused for the next record.
+func scanRecords(ctx context.Context, pool *pgxpool.Pool, sql string, each func(id int64, mode int16, values []storedValue)) error {
 	rows, err := pool.Query(ctx, sql)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	var buffer []storedValue
 	for rows.Next() {
 		var id int64
 		var mode int16
-		var seenAt time.Time
 		var data []byte
-		if err := rows.Scan(&id, &mode, &seenAt, &data); err != nil {
+		if err := rows.Scan(&id, &mode, &data); err != nil {
 			return err
 		}
-		values, err := decodeValues(ctx, data, seenAt)
+		values, err := readValues(ctx, data, buffer[:0])
 		if err != nil {
 			continue
 		}
+		buffer = values
 		each(id, mode, values)
 	}
 	return rows.Err()
@@ -735,8 +784,12 @@ const cuteNameSQL = `coalesce(m.cute_name, (SELECT o.cute_name FROM profile_memb
 	WHERE o.profile_id = m.profile_id AND o.cute_name IS NOT NULL LIMIT 1), '')`
 
 // entryDetails loads who each entity is and when its value of key was last visible.
+//
+// Records are read after their query's rows are closed: reading one can query stat_keys, and doing that while the
+// rows still held a connection let 8 pages at once wait forever for a second one, with every connection taken.
 func entryDetails(ctx context.Context, key string, entities []string) (map[string]Entry, error) {
 	out := make(map[string]Entry, len(entities))
+	records := make(map[string][]byte, len(entities))
 	members, profiles := splitEntities(entities)
 	pool := postgres()
 
@@ -764,8 +817,7 @@ func entryDetails(ctx context.Context, key string, entities []string) (map[strin
 			entry.UUID = formatUUID(player)
 			entry.ProfileID = dashedUUID(profile)
 			entry.GameMode = modeNames[mode]
-			entry.UpdatedAt = valueUpdatedAt(ctx, data, entry.SeenAt, key)
-			out[memberEntity(id)] = entry
+			out[memberEntity(id)], records[memberEntity(id)] = entry, data
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -793,8 +845,7 @@ func entryDetails(ctx context.Context, key string, entities []string) (map[strin
 			}
 			entry.ProfileID = dashedUUID(profile)
 			entry.GameMode = modeNames[mode]
-			entry.UpdatedAt = valueUpdatedAt(ctx, data, entry.SeenAt, key)
-			out[profileEntity(id)] = entry
+			out[profileEntity(id)], records[profileEntity(id)] = entry, data
 			byProfile[profile] = profileEntity(id)
 		}
 		rows.Close()
@@ -829,16 +880,28 @@ func entryDetails(ctx context.Context, key string, entities []string) (map[strin
 			return nil, err
 		}
 	}
+
+	for entity, entry := range out {
+		entry.UpdatedAt = valueUpdatedAt(ctx, records[entity], entry.SeenAt, key)
+		out[entity] = entry
+	}
 	return out, nil
 }
 
+// valueUpdatedAt returns when a record's value of a stat was last visible.
 func valueUpdatedAt(ctx context.Context, data []byte, seenAt time.Time, key string) time.Time {
-	values, err := decodeValues(ctx, data, seenAt)
+	id, ok, err := statKeyID(ctx, key)
+	if err != nil || !ok {
+		return seenAt
+	}
+	values, err := readValues(ctx, data, nil)
 	if err != nil {
 		return seenAt
 	}
-	if value, ok := values[key]; ok {
-		return value.updatedAt
+	for _, v := range values {
+		if v.id == id {
+			return seenAt.Add(-v.age)
+		}
 	}
 	return seenAt
 }
@@ -900,44 +963,65 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 		mode           string
 		member, shared valueSet
 		sharedSeen     time.Time
+
+		data, sharedData []byte
 	}
-	var memberships []membership
+	var found []membership
 	for rows.Next() {
 		var m membership
 		var profileUUID [16]byte
 		var gameMode int16
-		var data, profileData []byte
 		var profileSeen *time.Time
 		if err := rows.Scan(&m.memberID, &m.profileID, &profileUUID, &m.profile.CuteName, &gameMode, &m.profile.SeenAt,
-			&data, &profileSeen, &profileData); err != nil {
+			&m.data, &profileSeen, &m.sharedData); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		m.profile.ProfileID = dashedUUID(profileUUID)
 		m.mode = modeNames[gameMode]
 		m.profile.GameMode = m.mode
-		if m.member, err = decodeValues(ctx, data, m.profile.SeenAt); err != nil {
-			continue
-		}
 		if profileSeen != nil {
-			m.shared, _ = decodeValues(ctx, profileData, *profileSeen)
 			m.sharedSeen = *profileSeen
 		}
-		memberships = append(memberships, m)
+		found = append(found, m)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
+	// After the rows are closed; see entryDetails.
+	memberships := make([]membership, 0, len(found))
+	for _, m := range found {
+		if m.member, err = decodeValues(ctx, m.data, m.profile.SeenAt); err != nil {
+			continue
+		}
+		if m.sharedData != nil {
+			m.shared, _ = decodeValues(ctx, m.sharedData, m.sharedSeen)
+		}
+		memberships = append(memberships, m)
+	}
+
 	type queued struct {
 		key                 string
+		entity              string
 		profile             bool
 		all, mode           *redis.IntCmd
 		aboveAll, aboveMode *redis.IntCmd
 		value               statValue
 		seenAt              time.Time
 	}
+	run := func(pipe redis.Pipeliner) error {
+		if pipe.Len() == 0 {
+			return nil
+		}
+		if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+			return err
+		}
+		return nil
+	}
+
+	// Most players are on few of the boards they have a value for, so find those first and rank only them.
 	pipe := client.Pipeline()
 	commands := make([][]queued, len(memberships))
 	for i, m := range memberships {
@@ -948,18 +1032,29 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 			seenAt  time.Time
 		}{{m.member, memberEntity(m.memberID), false, m.profile.SeenAt}, {m.shared, profileEntity(m.profileID), true, m.sharedSeen}} {
 			for key, value := range side.values {
-				above := scoreAbove(boardScore(key, value.value))
 				commands[i] = append(commands[i], queued{
-					key: key, profile: side.profile, value: value, seenAt: side.seenAt,
-					all:       pipe.ZRevRank(ctx, boardKey(key, "all"), side.entity),
-					mode:      pipe.ZRevRank(ctx, boardKey(key, m.mode), side.entity),
-					aboveAll:  pipe.ZCount(ctx, boardKey(key, "all"), above, "+inf"),
-					aboveMode: pipe.ZCount(ctx, boardKey(key, m.mode), above, "+inf"),
+					key: key, entity: side.entity, profile: side.profile, value: value, seenAt: side.seenAt,
+					all: pipe.ZRevRank(ctx, boardKey(key, "all"), side.entity),
 				})
 			}
 		}
 	}
-	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+	if err := run(pipe); err != nil {
+		return nil, err
+	}
+
+	pipe = client.Pipeline()
+	for i, m := range memberships {
+		commands[i] = slices.DeleteFunc(commands[i], func(c queued) bool { return c.all.Err() != nil })
+		for j := range commands[i] {
+			c := &commands[i][j]
+			above := scoreAbove(boardScore(c.key, c.value.value))
+			c.mode = pipe.ZRevRank(ctx, boardKey(c.key, m.mode), c.entity)
+			c.aboveAll = pipe.ZCount(ctx, boardKey(c.key, "all"), above, "+inf")
+			c.aboveMode = pipe.ZCount(ctx, boardKey(c.key, m.mode), above, "+inf")
+		}
+	}
+	if err := run(pipe); err != nil {
 		return nil, err
 	}
 
@@ -967,7 +1062,7 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 	for i, m := range memberships {
 		profile := m.profile
 		for _, c := range commands[i] {
-			if c.all.Err() != nil || c.mode.Err() != nil {
+			if c.mode.Err() != nil {
 				continue
 			}
 			profile.Ranks = append(profile.Ranks, StatRank{

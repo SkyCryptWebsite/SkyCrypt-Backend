@@ -397,6 +397,9 @@ func TestValueRecordRoundTrip(t *testing.T) {
 		if got := decoded[key]; got.value != want.value || !got.updatedAt.Equal(want.updatedAt) {
 			t.Errorf("%s = %+v, want %+v", key, got, want)
 		}
+		if got := valueUpdatedAt(ctx, encoded, seenAt, key); !got.Equal(want.updatedAt) {
+			t.Errorf("%s updated at %v, want %v", key, got, want.updatedAt)
+		}
 	}
 
 	// Records written before this format still read.
@@ -414,6 +417,14 @@ func TestValueRecordRoundTrip(t *testing.T) {
 	}
 	if got := decoded["skill:mining"]; got.value != 42 || !got.updatedAt.Equal(seenAt.Add(-time.Minute)) {
 		t.Fatalf("old record = %+v", got)
+	}
+	if got := valueUpdatedAt(ctx, old, seenAt, "skill:mining"); !got.Equal(seenAt.Add(-time.Minute)) {
+		t.Errorf("old record updated at %v", got)
+	}
+	for _, bad := range [][]byte{encoded[:len(encoded)/2], {valueRecordMarker, valuesPlain}, {valueRecordMarker, valuesPlain, 9, 1}, old[:1]} {
+		if _, err := decodeValues(ctx, bad, seenAt); err == nil {
+			t.Errorf("a record cut off to %x was read", bad[:1])
+		}
 	}
 
 	empty, err := encodeValues(ctx, valueSet{}, seenAt)

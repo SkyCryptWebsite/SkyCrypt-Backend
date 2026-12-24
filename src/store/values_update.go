@@ -59,6 +59,7 @@ func updateProfileValuesLocked(ctx context.Context, update profileValueUpdate, s
 		hidden  bool
 		old     *boardState
 		oldSeen time.Time
+		data    []byte
 	}
 	byUUID := map[[16]byte]stored{}
 	for rows.Next() {
@@ -67,16 +68,13 @@ func updateProfileValuesLocked(ctx context.Context, update profileValueUpdate, s
 		var oldSeen *time.Time
 		var oldMode *int16
 		var oldRanked *bool
-		var data []byte
-		if err := rows.Scan(&s.id, &uuid, &s.hidden, &oldSeen, &oldMode, &oldRanked, &data); err != nil {
+		if err := rows.Scan(&s.id, &uuid, &s.hidden, &oldSeen, &oldMode, &oldRanked, &s.data); err != nil {
 			rows.Close()
 			return err
 		}
 		if oldSeen != nil {
 			s.oldSeen = *oldSeen
-			if values, err := decodeValues(ctx, data, *oldSeen); err == nil {
-				s.old = &boardState{values: values, mode: *oldMode, ranked: *oldRanked}
-			}
+			s.old = &boardState{mode: *oldMode, ranked: *oldRanked}
 		}
 		byUUID[uuid] = s
 	}
@@ -103,7 +101,12 @@ func updateProfileValuesLocked(ctx context.Context, update profileValueUpdate, s
 
 		var oldValues valueSet
 		if s.old != nil {
-			oldValues = s.old.values
+			// Not while the rows above are open; see entryDetails.
+			if oldValues, err = decodeValues(ctx, s.data, s.oldSeen); err != nil {
+				s.old = nil
+			} else {
+				s.old.values = oldValues
+			}
 		}
 		merged := mergeValues(oldValues, fresh, m.hidden, seenAt, func(key string) bool {
 			return !keepNetworth || hiddenCategory(key) != hiddenInventory

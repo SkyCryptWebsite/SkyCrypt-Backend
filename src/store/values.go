@@ -105,33 +105,105 @@ func encodeValues(ctx context.Context, values valueSet, seenAt time.Time) ([]byt
 	return append(out, body...), nil
 }
 
-func decodeValues(ctx context.Context, data []byte, seenAt time.Time) (valueSet, error) {
-	if len(data) >= 2 && data[0] == valueRecordMarker {
-		return decodeValueRecord(ctx, data[1], data[2:], seenAt)
-	}
-	out := valueSet{}
-	for len(data) > 0 {
-		id, n := binary.Uvarint(data)
-		if n <= 0 {
-			return nil, errors.New("store: bad value record")
-		}
-		data = data[n:]
-		value, n := binary.Varint(data)
-		if n <= 0 {
-			return nil, errors.New("store: bad value record")
-		}
-		data = data[n:]
-		age, n := binary.Uvarint(data)
-		if n <= 0 {
-			return nil, errors.New("store: bad value record")
-		}
-		data = data[n:]
+// storedValue is one value of a record, by its number in stat_keys, and how long before the record's seen_at it was
+// last visible.
+type storedValue struct {
+	id    int32
+	value int64
+	age   time.Duration
+}
 
-		key, err := statKeyName(ctx, int32(id))
+var errBadRecord = errors.New("store: bad value record")
+
+// readValues appends every value of a record to out. Callers that need a few of a record's hundreds of values, or
+// read many records, use it instead of decodeValues, whose map costs several times as much as reading the record.
+func readValues(ctx context.Context, data []byte, out []storedValue) ([]storedValue, error) {
+	marked := len(data) >= 2 && data[0] == valueRecordMarker
+	body := data
+	if marked {
+		body = data[2:]
+		if data[1] == valuesCompressed {
+			var err error
+			if body, err = decompress(ctx, 0, body); err != nil {
+				return nil, err
+			}
+		}
+	}
+	ok := true
+	next := func() uint64 {
+		value, n := binary.Uvarint(body)
+		if n <= 0 {
+			ok = false
+			return 0
+		}
+		body = body[n:]
+		return value
+	}
+	nextSigned := func() int64 {
+		value, n := binary.Varint(body)
+		if n <= 0 {
+			ok = false
+			return 0
+		}
+		body = body[n:]
+		return value
+	}
+
+	if !marked {
+		for ok && len(body) > 0 {
+			id := next()
+			value := nextSigned()
+			out = append(out, storedValue{id: int32(id), value: value, age: time.Duration(next()) * time.Second})
+		}
+		if !ok {
+			return nil, errBadRecord
+		}
+		return out, nil
+	}
+
+	count := next()
+	if !ok || count > uint64(len(body)) {
+		return nil, errBadRecord
+	}
+	out = slices.Grow(out, int(count))
+	first := len(out)
+	var id uint64
+	for range count {
+		id += next()
+		value := nextSigned()
+		if !ok {
+			return nil, errBadRecord
+		}
+		out = append(out, storedValue{id: int32(id), value: value})
+	}
+	aged := next()
+	index := uint64(0)
+	for range aged {
+		index += next()
+		age := next()
+		if !ok || index >= count {
+			return nil, errBadRecord
+		}
+		out[first+int(index)].age = time.Duration(age) * time.Second
+	}
+	if !ok {
+		return nil, errBadRecord
+	}
+	return out, nil
+}
+
+func decodeValues(ctx context.Context, data []byte, seenAt time.Time) (valueSet, error) {
+	values, err := readValues(ctx, data, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(valueSet, len(values))
+	for _, v := range values {
+		key, err := statKeyName(ctx, v.id)
 		if err != nil {
 			return nil, err
 		}
-		out[key] = statValue{value: value, updatedAt: seenAt.Add(-time.Duration(age) * time.Second)}
+		out[key] = statValue{value: v.value, updatedAt: seenAt.Add(-v.age)}
 	}
 	return out, nil
 }
@@ -185,6 +257,23 @@ func statKeyIDs(ctx context.Context, keys []string) (map[string]int32, error) {
 		out[key] = id
 	}
 	return out, rows.Err()
+}
+
+// statKeyID returns a key's number, false when no value was ever stored under it.
+func statKeyID(ctx context.Context, key string) (int32, bool, error) {
+	statKeyCache.RLock()
+	id, ok := statKeyCache.byKey[key]
+	statKeyCache.RUnlock()
+	if ok {
+		return id, true, nil
+	}
+	if err := loadStatKeys(ctx); err != nil {
+		return 0, false, err
+	}
+	statKeyCache.RLock()
+	defer statKeyCache.RUnlock()
+	id, ok = statKeyCache.byKey[key]
+	return id, ok, nil
 }
 
 func statKeyName(ctx context.Context, id int32) (string, error) {
@@ -248,68 +337,3 @@ func StatKeys(ctx context.Context) ([]string, error) {
 // isCoopKey and isGardenKey split a profile record between the two responses that fill it.
 func isCoopKey(key string) bool   { return strings.HasPrefix(key, "coop_collection:") }
 func isGardenKey(key string) bool { return strings.HasPrefix(key, "garden:") }
-
-func decodeValueRecord(ctx context.Context, format byte, body []byte, seenAt time.Time) (valueSet, error) {
-	if format == valuesCompressed {
-		var err error
-		if body, err = decompress(ctx, 0, body); err != nil {
-			return nil, err
-		}
-	}
-	bad := errors.New("store: bad value record")
-	next := func() (uint64, bool) {
-		value, n := binary.Uvarint(body)
-		if n <= 0 {
-			return 0, false
-		}
-		body = body[n:]
-		return value, true
-	}
-
-	count, ok := next()
-	if !ok || count > uint64(len(body)) {
-		return nil, bad
-	}
-	keys := make([]string, count)
-	out := make(valueSet, count)
-	var id uint64
-	for i := range keys {
-		delta, ok := next()
-		if !ok {
-			return nil, bad
-		}
-		id += delta
-		value, n := binary.Varint(body)
-		if n <= 0 {
-			return nil, bad
-		}
-		body = body[n:]
-		key, err := statKeyName(ctx, int32(id))
-		if err != nil {
-			return nil, err
-		}
-		keys[i] = key
-		out[key] = statValue{value: value, updatedAt: seenAt}
-	}
-
-	aged, ok := next()
-	if !ok {
-		return nil, bad
-	}
-	index := uint64(0)
-	for range aged {
-		delta, ok := next()
-		if !ok {
-			return nil, bad
-		}
-		age, ok := next()
-		index += delta
-		if !ok || index >= count {
-			return nil, bad
-		}
-		value := out[keys[index]]
-		value.updatedAt = seenAt.Add(-time.Duration(age) * time.Second)
-		out[keys[index]] = value
-	}
-	return out, nil
-}
