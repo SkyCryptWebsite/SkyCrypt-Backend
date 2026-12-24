@@ -58,9 +58,9 @@ var (
 	errNoRebuildLock = errors.New("another process is rebuilding the leaderboards")
 )
 
-// BoardSize is LEADERBOARD_SIZE (default 1000): how many entries each board keeps.
+// BoardSize is LEADERBOARD_SIZE (default 1000): how many entries each board keeps. Parsed as 32 bits, so it fits an int everywhere.
 func BoardSize() int64 {
-	if size, err := strconv.ParseInt(os.Getenv("LEADERBOARD_SIZE"), 10, 64); err == nil && size > 0 {
+	if size, err := strconv.ParseInt(os.Getenv("LEADERBOARD_SIZE"), 10, 32); err == nil && size > 0 {
 		return size
 	}
 	return defaultBoardSize
