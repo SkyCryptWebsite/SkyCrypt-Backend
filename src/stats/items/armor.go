@@ -18,6 +18,13 @@ func isInvalidItem(a models.ProcessedItem) bool {
 	return len(GetId(a)) == 0
 }
 
+func getModifier(item models.ProcessedItem) string {
+	if item.Tag == nil || item.Tag.ExtraAttributes == nil {
+		return ""
+	}
+	return item.Tag.ExtraAttributes.Modifier
+}
+
 func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 	// If all armor pieces have no ID, return empty result
 	if utility.Every(armor, isInvalidItem) {
@@ -74,7 +81,7 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 			name = strings.TrimSpace(name)
 
 			// Removing modifier (probably should use constants for this, but better than nothing)
-			if armor[i].Tag != nil && armor[i].Tag.ExtraAttributes.Modifier != "" {
+			if getModifier(armor[i]) != "" {
 				parts := strings.Split(name, " ")
 				if len(parts) > 1 {
 					name = strings.Join(parts[1:], " ")
@@ -96,10 +103,10 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 		}
 
 		sameModifierCount := 0
-		if len(armor) > 0 && armor[0].Tag != nil && armor[0].Tag.ExtraAttributes.Modifier != "" {
-			firstModifier := armor[0].Tag.ExtraAttributes.Modifier
+		if len(armor) > 0 && getModifier(armor[0]) != "" {
+			firstModifier := getModifier(armor[0])
 			for _, a := range armor {
-				if a.Tag != nil && a.Tag.ExtraAttributes.Modifier == firstModifier {
+				if getModifier(a) == firstModifier {
 					sameModifierCount++
 				}
 			}

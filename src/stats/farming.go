@@ -33,8 +33,6 @@ func getMedalType(contest *skycrypttypes.JacobContestData) string {
 		medal = "silver"
 	case pos <= int(float64(parts)*0.6):
 		medal = "bronze"
-	default:
-		return "bronze"
 	}
 
 	return medal

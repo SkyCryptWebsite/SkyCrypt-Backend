@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
 
 // markInactiveAccessoriesQuadratic is the scan-everything version markInactiveAccessories replaced, kept as the
@@ -158,5 +160,20 @@ func TestMarkInactiveAccessoriesMatchesQuadratic(t *testing.T) {
 				t.Errorf("%d %s: got %v %q, want %v %q", i, got[i].Id, got[i].IsInactive, got[i].Lore, want[i].IsInactive, want[i].Lore)
 			}
 		}
+	}
+}
+
+// Backpacks are processed as "backpack_<n>", so their accessories used to be skipped.
+func TestGetAccessoriesListsBackpackAccessoriesAsInactive(t *testing.T) {
+	item := models.ProcessedItem{Categories: []string{"accessory"}, Rarity: "common"}
+	item.Tag = &skycrypttypes.Tag{ExtraAttributes: &skycrypttypes.ExtraAttributes{Id: "WOLF_TALISMAN"}}
+
+	output := GetAccessories(&skycrypttypes.Member{}, map[string][]models.ProcessedItem{"backpack_3": {item}})
+	if len(output.Accessories) != 1 || output.Unique != 0 {
+		t.Fatalf("accessories = %d, unique = %d; want one inactive", len(output.Accessories), output.Unique)
+	}
+	accessory := output.Accessories[0]
+	if accessory.IsInactive == nil || !*accessory.IsInactive || !loreContains(accessory.Lore, "Found in Backpack") {
+		t.Fatalf("accessory = %+v, want inactive, found in a backpack", accessory)
 	}
 }

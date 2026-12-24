@@ -24,3 +24,11 @@ func TestDecodeMuseumEntriesKeepsOrder(t *testing.T) {
 		}
 	}
 }
+
+// A donated entry with no items used to panic the museum page.
+func TestGetMuseumWithEmptyEntries(t *testing.T) {
+	special := []skycrypttypes.MuseumItem{{}}
+	if output := GetMuseum(&skycrypttypes.Museum{Special: &special}); len(output) != 6*9 {
+		t.Fatalf("got %d slots, want %d", len(output), 6*9)
+	}
+}

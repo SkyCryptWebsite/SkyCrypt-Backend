@@ -92,6 +92,39 @@ func getComposter(gardenData *skycrypttypes.Garden) map[string]int {
 	return output
 }
 
+const (
+	// The garden is a 5x5 grid with the barn in the middle; NEU's sorted plots leave the barn out.
+	gardenWidth = 5
+	barnSlot    = 12
+)
+
+func hasAdjacentUnlocked(plots []string, unlocked []string, index int) bool {
+	slot := index
+	if slot >= barnSlot {
+		slot++
+	}
+
+	x, y := slot%gardenWidth, slot/gardenWidth
+	for _, neighbour := range [][2]int{{x, y - 1}, {x + 1, y}, {x, y + 1}, {x - 1, y}} {
+		if neighbour[0] < 0 || neighbour[0] >= gardenWidth || neighbour[1] < 0 {
+			continue
+		}
+
+		plotIndex := neighbour[1]*gardenWidth + neighbour[0]
+		if plotIndex == barnSlot {
+			return true
+		}
+		if plotIndex > barnSlot {
+			plotIndex--
+		}
+		if plotIndex < len(plots) && slices.Contains(unlocked, plots[plotIndex]) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func getPlotLayout(gardenData *skycrypttypes.Garden) models.PlotLayout {
 	PLOT_LAYOUT := notenoughupdates.Constants().Garden.SortedPlots
 	PLOT_NAMES := notenoughupdates.Constants().Garden.Plots
@@ -104,28 +137,8 @@ func getPlotLayout(gardenData *skycrypttypes.Garden) models.PlotLayout {
 	}
 
 	for index, plot := range PLOT_LAYOUT {
-		checkPlots := []string{}
-
-		if index-5 >= 0 && index-5 < len(PLOT_LAYOUT) { // ABOVE
-			checkPlots = append(checkPlots, PLOT_LAYOUT[index-5])
-		} else if index+1 >= 0 && index+1 < len(PLOT_LAYOUT) { // RIGHT
-			checkPlots = append(checkPlots, PLOT_LAYOUT[index+1])
-		} else if index+5 >= 0 && index+5 < len(PLOT_LAYOUT) { // BELOW
-			checkPlots = append(checkPlots, PLOT_LAYOUT[index+5])
-		} else if index-1 >= 0 && index-1 < len(PLOT_LAYOUT) { // LEFT
-			checkPlots = append(checkPlots, PLOT_LAYOUT[index-1])
-		}
-
-		hasAdjacentUnlocked := false
-		for _, plotId := range checkPlots {
-			if slices.Contains(gardenData.UnlockedPlotsIds, plotId) {
-				hasAdjacentUnlocked = true
-				break
-			}
-		}
-
 		// BARN SKIN
-		if index == 12 {
+		if index == barnSlot {
 			item := notenoughupdates.Constants().Garden.BarnSkins[gardenData.SelectedBarnSkin]
 			if item == nil {
 				item = notenoughupdates.Constants().Garden.BarnSkins["default_1"]
@@ -145,7 +158,7 @@ func getPlotLayout(gardenData *skycrypttypes.Garden) models.PlotLayout {
 		textureId := "STAINED_GLASS_PANE:14"
 		if slices.Contains(gardenData.UnlockedPlotsIds, plot) {
 			textureId = "GRASS"
-		} else if hasAdjacentUnlocked {
+		} else if hasAdjacentUnlocked(PLOT_LAYOUT, gardenData.UnlockedPlotsIds, index) {
 			textureId = "WOOD_BUTTON"
 		}
 

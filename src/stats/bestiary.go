@@ -21,15 +21,16 @@ func GetBestiaryFamily(userProfile *skycrypttypes.Member, mobName string) *model
 	for _, category := range bestiaryConstants {
 		for _, mob := range category.Mobs {
 			if mob.Name == mobName {
-				mobOutput := models.BestiaryMobOutput{
-					Kills: bestiary[mob.Name], // All we care about is kills (Dungeons)
+				mobOutput := models.BestiaryMobOutput{} // All we care about is kills (Dungeons)
+				for _, mobId := range mob.Mobs {
+					mobOutput.Kills += bestiary[mobId]
 				}
 				return &mobOutput
 			}
 		}
 	}
 
-	return nil
+	return &models.BestiaryMobOutput{}
 }
 
 func getCategoryMobs(userProfile *skycrypttypes.Member, mobs []neu.BestiaryMob) []models.BestiaryMobOutput {

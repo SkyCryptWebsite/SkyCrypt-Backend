@@ -96,6 +96,11 @@ func GetInventory(useProfile *skycrypttypes.Member, inventoryId string) []*skycr
 						KeepInvalidItems: true,
 					}.ToInternal(),
 				)
+				if err != nil {
+					resultChan <- result{id, nil, err}
+					return
+				}
+
 				items := []*skycrypttypes.Item{}
 				if decodedInventory.Types["inventory"] != nil {
 					for _, item := range decodedInventory.Types["inventory"].Items {
@@ -106,11 +111,6 @@ func GetInventory(useProfile *skycrypttypes.Member, inventoryId string) []*skycr
 
 						items = append(items, itemData)
 					}
-				}
-
-				if err != nil {
-					resultChan <- result{id, nil, err}
-					return
 				}
 
 				resultChan <- result{id, items, nil}
@@ -149,6 +149,11 @@ func GetInventory(useProfile *skycrypttypes.Member, inventoryId string) []*skycr
 			KeepInvalidItems: true,
 		}.ToInternal(),
 	)
+	if err != nil {
+		fmt.Printf("Error decoding inventory %s: %v\n", inventoryId, err)
+		return nil
+	}
+
 	items := []*skycrypttypes.Item{}
 	if decodedInventory.Types["inventory"] != nil {
 		for _, item := range decodedInventory.Types["inventory"].Items {
@@ -159,11 +164,6 @@ func GetInventory(useProfile *skycrypttypes.Member, inventoryId string) []*skycr
 
 			items = append(items, itemData)
 		}
-	}
-
-	if err != nil {
-		fmt.Printf("Error decoding inventory %s: %v\n", inventoryId, err)
-		return nil
 	}
 
 	return items

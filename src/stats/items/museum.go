@@ -54,6 +54,9 @@ func decodeMuseumItems(museumData *skycrypttypes.Museum, enabledPacks ...[]strin
 
 		itemId := itemIds[i]
 		processedItems := processItems(decodedItem.Items)
+		if len(processedItems) == 0 {
+			continue
+		}
 		data := models.ProcessedMuseumItem{
 			Items:           processedItems,
 			SkyblockID:      itemId,
@@ -70,6 +73,9 @@ func decodeMuseumItems(museumData *skycrypttypes.Museum, enabledPacks ...[]strin
 		}
 
 		processedItem := processItems(decodedItem.Items)
+		if len(processedItem) == 0 {
+			continue
+		}
 		data := models.ProcessedMuseumItem{
 			Items:           processedItem,
 			Missing:         false,

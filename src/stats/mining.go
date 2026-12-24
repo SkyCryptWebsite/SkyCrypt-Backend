@@ -183,8 +183,8 @@ func getForge(userProfile *skycrypttypes.Member) []models.ForgeOutput {
 
 	for _, item := range userProfile.Forge.ForgeProcesses.Forge {
 		forgeConst := constants.FORGE[item.Id]
-		duration := float64(forgeConst.Duration) - float64(forgeConst.Duration)*quickForge
-		endingTime := item.StartTime + int64(float64(forgeConst.Duration)-float64(forgeConst.Duration)*(quickForge/100))
+		duration := float64(forgeConst.Duration) - float64(forgeConst.Duration)*(quickForge/100)
+		endingTime := item.StartTime + int64(duration)
 		output = append(output, models.ForgeOutput{
 			ID:           item.Id,
 			Name:         forgeConst.Name,

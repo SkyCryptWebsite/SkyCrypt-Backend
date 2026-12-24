@@ -71,7 +71,7 @@ func getFishFamilyAmount(userProfile *skycrypttypes.Member) models.FishFamily {
 }
 
 func getHinaChapter(userProfile *skycrypttypes.Member) models.HinaChapter {
-	if userProfile.Foraging.Hina == nil {
+	if userProfile.Foraging.Hina == nil || userProfile.Foraging.Hina.Tasks == nil {
 		return models.HinaChapter{
 			Tier:    0,
 			MaxTier: constants.MAX_HINA_CHAPTER,

@@ -2,6 +2,7 @@ package stats
 
 import (
 	"fmt"
+	"maps"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	stats "skycrypt/src/stats/items"
@@ -58,12 +59,15 @@ func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string]
 		accessoryIds = append(accessoryIds, newAccessoryId)
 	}
 
-	inventoryKeys := []string{"inventory", "enderchest", "backpack"}
-	for _, inventoryId := range inventoryKeys {
-		if processedItems[inventoryId] == nil {
-			continue
+	// Each backpack is its own "backpack_<n>" inventory. Sorted, so the output doesn't follow map order.
+	inventoryKeys := []string{"inventory", "enderchest"}
+	for _, inventoryId := range slices.Sorted(maps.Keys(processedItems)) {
+		if strings.HasPrefix(inventoryId, "backpack_") {
+			inventoryKeys = append(inventoryKeys, inventoryId)
 		}
-
+	}
+	for _, inventoryId := range inventoryKeys {
+		location, _, _ := strings.Cut(inventoryId, "_")
 		for _, item := range processedItems[inventoryId] {
 			if slices.Contains(item.Categories, "accessory") {
 				id := stats.GetId(item)
@@ -71,7 +75,7 @@ func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string]
 					continue
 				}
 
-				item.Lore = append(item.Lore, "", fmt.Sprintf("§7Inactive: §cFound in %s", utility.TitleCase(inventoryId)))
+				item.Lore = append(item.Lore, "", fmt.Sprintf("§7Inactive: §cFound in %s", utility.TitleCase(location)))
 				newAccessory := models.InsertAccessory{
 					ProcessedItem: item,
 					Id:            id,
