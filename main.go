@@ -23,6 +23,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/joho/godotenv"
+	"github.com/valyala/fasthttp"
 	"go.uber.org/zap"
 )
 
@@ -65,6 +66,10 @@ func main() {
 
 		panic(err)
 	}
+
+	// fasthttp keeps each request's body buffer for reuse. A data sync batch leaves one of up to 128 MB, so drop those
+	// over 1 MB. Responses stay unlimited.
+	fasthttp.SetBodySizePoolLimit(1<<20, -1)
 
 	prefork := preforkEnabled()
 	app := fiber.New(newAppConfig())
