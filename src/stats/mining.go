@@ -132,30 +132,35 @@ func getCrystalHollows(userProfile *skycrypttypes.Member) models.CrystalHollows 
 	return crystalHollows
 }
 
+// getPowderAmount reads the powder of the first skill tree slot, the one GetMining shows. powder_{type} is everything
+// the player collected and what they spent has to be taken off it, once per loadout slot. powder_{type}_total can't be
+// used: it goes negative.
 func getPowderAmount(userProfile *skycrypttypes.Member, powderType string) models.PowderAmount {
-	spent := 0
 	total := 0
-	available := 0
+	spent := 0
 
 	switch powderType {
 	case "mithril":
-		available = userProfile.Mining.PowderMithril
+		total = userProfile.Mining.PowderMithril
 		spent = userProfile.Mining.PowderSpentMithril
-		total = userProfile.Mining.PowderMithrilTotal
 	case "gemstone":
-		available = userProfile.Mining.PowderGemstone
+		total = userProfile.Mining.PowderGemstone
 		spent = userProfile.Mining.PowderSpentGemstone
-		total = userProfile.Mining.PowderGemstoneTotal
 	case "glacite":
-		available = userProfile.Mining.PowderGlacite
+		total = userProfile.Mining.PowderGlacite
 		spent = userProfile.Mining.PowderSpentGlacite
-		total = userProfile.Mining.PowderGlaciteTotal
+	}
+
+	// Members who haven't joined since loadouts were added still have the old layout, where powder_{type} is only
+	// what's left.
+	if total < spent {
+		total += spent
 	}
 
 	return models.PowderAmount{
 		Spent:     spent,
 		Total:     total,
-		Available: available,
+		Available: total - spent,
 	}
 }
 
