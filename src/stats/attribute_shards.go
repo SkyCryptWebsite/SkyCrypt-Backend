@@ -20,13 +20,16 @@ func getMaxSyphon(shardRarity string) int {
 }
 
 func getAbilityLevel(rarity string, amount int) int {
-	table := notenoughupdates.Constants().AttributeShards.Level[rarity]
-	if len(table) == 0 {
-		return 0
-	}
+	return abilityLevelFor(notenoughupdates.Constants().AttributeShards.Level[rarity], amount)
+}
 
-	for i, levelReq := range table {
-		if amount < levelReq {
+// abilityLevelFor returns the level amount syphoned shards reach. The table holds what each level costs on top of the
+// one before it.
+func abilityLevelFor(table []int, amount int) int {
+	required := 0
+	for i, levelCost := range table {
+		required += levelCost
+		if amount < required {
 			return i
 		}
 	}
