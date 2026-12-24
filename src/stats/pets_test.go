@@ -4,9 +4,11 @@ import (
 	"os"
 	"reflect"
 	notenoughupdates "skycrypt/src/NotEnoughUpdates"
+	"skycrypt/src/models"
 	"testing"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
+	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
 )
 
 // Needs a NEU checkout (and fetches prices), so it only runs with NEU_REPO_ROOT set to the directory holding
@@ -56,8 +58,25 @@ func TestActivePetStatsMatchesGetPets(t *testing.T) {
 	}
 }
 
+func TestApplyPetRarity(t *testing.T) {
+	tests := []struct {
+		rarity, heldItem, want string
+	}{
+		{"SUPREME", "", "SUPREME"},
+		{"MYTHIC", "", "MYTHIC"},
+		{"EPIC", "PET_ITEM_TIER_BOOST", "LEGENDARY"},
+	}
+	for _, test := range tests {
+		pet := skycrypttypes.Pet{Rarity: test.rarity, HeldItem: test.heldItem}
+		applyPetRarity(&pet)
+		if pet.Rarity != test.want {
+			t.Errorf("%s + %q: rarity %q, want %q", test.rarity, test.heldItem, pet.Rarity, test.want)
+		}
+	}
+}
+
 // Needs a NEU checkout, like TestActivePetStatsMatchesGetPets.
-func TestApplyPetRarityCapsAtNEUMaxRarity(t *testing.T) {
+func TestSupremeJerryUsesTheHighestNEURarity(t *testing.T) {
 	root := os.Getenv("NEU_REPO_ROOT")
 	if root == "" {
 		t.Skip("NEU_REPO_ROOT not set")
@@ -67,20 +86,39 @@ func TestApplyPetRarityCapsAtNEUMaxRarity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tests := []struct {
-		petType, rarity, heldItem, want string
-	}{
-		{"JERRY", "SUPREME", "", "MYTHIC"},
-		{"JERRY", "MYTHIC", "", "MYTHIC"},
-		{"JERRY", "LEGENDARY", "", "LEGENDARY"},
-		{"BEE", "EPIC", "PET_ITEM_TIER_BOOST", "legendary"},
-		{"NOT_A_PET", "SUPREME", "", "SUPREME"},
+	petCtx := &petProcessingContext{networthService: skyhelpernetworthgo.NewCalculatorService()}
+	jerry := func(rarity string) models.ProcessedPet {
+		return getProfilePets(&skycrypttypes.Member{}, &[]skycrypttypes.Pet{{Type: "JERRY", Rarity: rarity, Experience: 3_000_000, Active: true}}, petCtx)[0]
 	}
-	for _, test := range tests {
-		pet := skycrypttypes.Pet{Type: test.petType, Rarity: test.rarity, HeldItem: test.heldItem}
+	got, want := jerry("SUPREME"), jerry("MYTHIC")
+	if got.Rarity != "SUPREME" {
+		t.Errorf("rarity = %q, want SUPREME", got.Rarity)
+	}
+	if len(want.Lore) < 10 {
+		t.Fatalf("mythic lore looks empty: %q", want.Lore)
+	}
+	if !reflect.DeepEqual(got.Lore, want.Lore) || !reflect.DeepEqual(got.Stats, want.Stats) || got.Level != want.Level || got.Texture != want.Texture {
+		t.Errorf("supreme = %+v\nwant the mythic lore, stats, level and texture: %+v", got, want)
+	}
+}
+
+// Needs a NEU checkout, like TestActivePetStatsMatchesGetPets.
+func TestTierBoostedPetLevelsAsItsBoostedRarity(t *testing.T) {
+	root := os.Getenv("NEU_REPO_ROOT")
+	if root == "" {
+		t.Skip("NEU_REPO_ROOT not set")
+	}
+	t.Chdir(root)
+	if err := notenoughupdates.ParseNEURepository(); err != nil {
+		t.Fatal(err)
+	}
+
+	for rarity, boosted := range map[string]string{"COMMON": "UNCOMMON", "UNCOMMON": "RARE", "RARE": "EPIC", "EPIC": "LEGENDARY"} {
+		pet := skycrypttypes.Pet{Type: "TIGER", Rarity: rarity, HeldItem: "PET_ITEM_TIER_BOOST", Experience: 3_000_000}
 		applyPetRarity(&pet)
-		if pet.Rarity != test.want {
-			t.Errorf("%s %s + %q: rarity %q, want %q", test.petType, test.rarity, test.heldItem, pet.Rarity, test.want)
+		want := getPetLevel(skycrypttypes.Pet{Type: "TIGER", Rarity: boosted, Experience: 3_000_000})
+		if got := getPetLevel(pet); got != want {
+			t.Errorf("boosted %s: %+v, want %+v", rarity, got, want)
 		}
 	}
 }
