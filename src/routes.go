@@ -27,7 +27,8 @@ import (
 	"go.uber.org/zap"
 )
 
-func SetupApplication() error {
+// SetupApplication loads everything the server needs. prefork says whether this process starts prefork children.
+func SetupApplication(prefork bool) error {
 	timeNow := time.Now()
 
 	redisHost := os.Getenv("REDIS_HOST")
@@ -78,7 +79,7 @@ func SetupApplication() error {
 		}
 		startItemsRefresh(false)
 
-		if err := lib.StartCustomResources(); err != nil {
+		if err := lib.StartCustomResources(!prefork); err != nil {
 			return fmt.Errorf("failed to start custom resources: %v", err)
 		}
 		// Prefork children queue live renders; this process renders them.
