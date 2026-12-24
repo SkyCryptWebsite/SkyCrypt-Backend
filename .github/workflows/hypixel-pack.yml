@@ -1,0 +1,64 @@
+name: Update Hypixel Pack
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: hypixel-pack
+
+jobs:
+  update:
+    name: Check for a new pack
+    runs-on: ubuntu-latest
+    if: github.repository_owner == 'SkyCryptWebsite'
+
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: dev
+
+      - name: Go Setup
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Update the pack
+        run: go run ./cmd/hypixelpack
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- assets/resourcepacks/Hypixel_Pack)" ]; then
+            exit 0
+          fi
+
+          meta=assets/resourcepacks/Hypixel_Pack/meta.json
+          version=$(jq -r .version "$meta")
+          hash=$(jq -r .hash "$meta")
+          branch="build/hypixel-pack-${hash:0:12}"
+          title="build(assets): update Hypixel pack to $version"
+
+          if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" != 0 ]; then
+            echo "There already is a pull request for $branch"
+            exit 0
+          fi
+
+          if ! git ls-remote --exit-code origin "refs/heads/$branch" > /dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            git add -A assets/resourcepacks/Hypixel_Pack
+            git commit -q -m "$title"
+            git push -q origin "$branch"
+          fi
+
+          gh pr create --base dev --head "$branch" --title "$title" \
+            --body "Hypixel published a new SkyBlock resource pack (SHA-1 \`$hash\`). The download was checked against that hash before it replaced the old pack. An older open pack update can be closed."
