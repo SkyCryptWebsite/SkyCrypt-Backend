@@ -2,8 +2,12 @@ package api
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -166,5 +170,82 @@ func TestWithFallbackPreferStored(t *testing.T) {
 	bots := WithRequestState(context.Background(), &RequestState{PreferStored: true})
 	if flightKey(people, "profiles:x") == flightKey(bots, "profiles:x") {
 		t.Fatal("a person must never join a bot's stored-first call")
+	}
+}
+
+// Without the ping settings every request on a connection that died silently waits out its whole timeout, and so does
+// each one after it, because they all share that connection.
+func TestDeadHTTP2ConnectionIsReplaced(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "ok")
+	}))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+
+	// The relay goes silent for its first connection only, without closing it.
+	relay, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = relay.Close() }()
+	var silent atomic.Bool
+	go func() {
+		for first := true; ; first = false {
+			client, err := relay.Accept()
+			if err != nil {
+				return
+			}
+			upstream, err := net.Dial("tcp", server.Listener.Addr().String())
+			if err != nil {
+				return
+			}
+			dies := first
+			forward := func(to, from net.Conn) {
+				buffer := make([]byte, 32<<10)
+				for {
+					n, err := from.Read(buffer)
+					if err != nil {
+						_ = to.Close()
+						return
+					}
+					if !dies || !silent.Load() {
+						_, _ = to.Write(buffer[:n])
+					}
+				}
+			}
+			go forward(upstream, client)
+			go forward(client, upstream)
+		}
+	}()
+
+	if baseTransport.HTTP2 == nil || baseTransport.HTTP2.SendPingTimeout <= 0 || baseTransport.HTTP2.PingTimeout <= 0 {
+		t.Fatal("the Hypixel transport doesn't check for dead connections")
+	}
+	transport := baseTransport.Clone()
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // the test server's certificate
+	transport.HTTP2.SendPingTimeout, transport.HTTP2.PingTimeout = 100*time.Millisecond, 100*time.Millisecond
+	client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	get := func() error {
+		resp, err := client.Get("https://" + relay.Addr().String())
+		if err != nil {
+			return err
+		}
+		return resp.Body.Close()
+	}
+
+	if err := get(); err != nil {
+		t.Fatal(err)
+	}
+	silent.Store(true)
+	start := time.Now()
+	if err := get(); err == nil {
+		t.Fatal("the request on the dead connection should fail")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("the dead connection was only noticed after %s", elapsed)
+	}
+	if err := get(); err != nil {
+		t.Fatalf("the next request should use a new connection: %v", err)
 	}
 }

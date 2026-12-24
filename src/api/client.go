@@ -14,6 +14,11 @@ var baseTransport = &http.Transport{
 	TLSHandshakeTimeout: 5 * time.Second,
 	DisableCompression:  false,
 	ForceAttemptHTTP2:   true,
+	// All requests to a host share one HTTP/2 connection. When it dies without being closed, Go keeps sending requests
+	// on it and each one waits out its whole timeout. A ping after a few silent seconds finds that out, fails the
+	// waiting requests at once (Hypixel requests are then retried) and makes the next one open a new connection. A slow
+	// answer is fine: the server still answers pings.
+	HTTP2: &http.HTTP2Config{SendPingTimeout: 5 * time.Second, PingTimeout: 3 * time.Second},
 }
 
 var HTTPClient = &http.Client{
