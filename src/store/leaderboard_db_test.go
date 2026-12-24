@@ -27,7 +27,7 @@ func testRedis(t *testing.T, ctx context.Context) {
 	if err := client.FlushDB(ctx).Err(); err != nil {
 		t.Fatal(err)
 	}
-	if err := putScript.Load(ctx, client).Err(); err != nil {
+	if err := loadScripts(ctx, client); err != nil {
 		t.Fatal(err)
 	}
 	thresholds.Clear()
@@ -225,6 +225,79 @@ func TestLeaderboardsKeepOnlyTheTop(t *testing.T) {
 	}
 	if got := rankedUUIDs(board(t, ctx, "skyblock_level", "all")); !equal(got, []string{bob, carol, alice}) {
 		t.Fatalf("rebuilt board = %v", got)
+	}
+}
+
+// Redis can evict a single board, which then starts again with only the players whose value changes.
+func TestLostBoardsAreFoundAndRebuilt(t *testing.T) {
+	ctx := testDatabase(t)
+	testRedis(t, ctx)
+	client, _ := db.Redis()
+	now := time.Now()
+	store := func(at time.Time, a, b string) {
+		t.Helper()
+		body := `{"success":true,"profiles":[` + profileJSON(coop, "Apple", "", true, map[string]string{alice: a, bob: b}) + `]}`
+		if err := storeProfiles(ctx, alice, []byte(body), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	member := func(wheat string) string { return `{"collection":{"WHEAT":` + wheat + `},"inventory":{}}` }
+	lost := func() []string {
+		t.Helper()
+		boards, err := lostBoards(ctx, client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return boards
+	}
+	store(now, member("100"), member("50"))
+	if err := rebuildBoards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := lost(); len(got) != 0 {
+		t.Fatalf("lost %v after a rebuild", got)
+	}
+
+	wheat := boardKey("collection:WHEAT", "all")
+	client.Del(ctx, wheat)
+	store(now.Add(time.Minute), member("100"), member("60"))
+	if got := rankedUUIDs(board(t, ctx, "collection:WHEAT", "all")); !equal(got, []string{bob}) {
+		t.Fatalf("the board has %v, the test expects only the player who changed", got)
+	}
+	if got := lost(); !equal(got, []string{wheat}) {
+		t.Errorf("lost %v, want the board that was started again", got)
+	}
+	if page, err := LeaderboardPage(ctx, "collection:WHEAT", "all", 0, 10); err != nil || page.Ready {
+		t.Errorf("a lost board says it is complete (%v)", err)
+	}
+	if err := rebuildBoards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := rankedUUIDs(board(t, ctx, "collection:WHEAT", "all")); !equal(got, []string{alice, bob}) {
+		t.Errorf("after the rebuild the board has %v", got)
+	}
+	if page, err := LeaderboardPage(ctx, "collection:WHEAT", "all", 0, 10); err != nil || !page.Ready {
+		t.Errorf("the rebuilt board isn't ready (%v)", err)
+	}
+
+	client.Del(ctx, wheat)
+	if got := lost(); !equal(got, []string{wheat}) {
+		t.Errorf("lost %v, want the board nobody wrote to since", got)
+	}
+	if err := rebuildBoards(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// Boards that are empty because everyone left them aren't lost.
+	for _, player := range []string{alice, bob} {
+		if err := HidePlayer(ctx, player, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range lost() {
+		if name == wheat {
+			t.Error("a board everybody left counts as lost")
+		}
 	}
 }
 

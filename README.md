@@ -174,7 +174,7 @@ DISABLE_SERVER_API_AUTH="true"
 | `REDIS_PORT` | Redis server port | `6379` | No |
 | `REDIS_PASSWORD` | Redis authentication password | - | No |
 | `REDIS_MAXMEMORY` | Redis maximum memory when using the bundled Compose deployment | `8gb` | No |
-| `REDIS_MAXMEMORY_POLICY` | Redis eviction policy when the maximum is reached | `allkeys-lfu` | No |
+| `REDIS_MAXMEMORY_POLICY` | Redis eviction policy when the maximum is reached. Keep it `volatile-*`: `allkeys-*` also evicts leaderboards | `volatile-lfu` | No |
 | `SERVER_API_TOKEN` | Shared token the frontend sends in `X-API-Token` for full access; also authenticates the backend to the frontend's internal routes | - | Yes in production |
 | `FRONTEND_INTERNAL_URL` | Frontend origin reachable from the backend, used to verify API keys and report their usage | - | Yes in production |
 | `DISABLE_SERVER_API_AUTH` | Disable API key and `X-API-Token` checks for local development only | `false` | No |

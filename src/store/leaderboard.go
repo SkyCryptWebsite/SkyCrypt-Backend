@@ -25,8 +25,8 @@ import (
 // profile (coop collections, garden). Each entry is on its game mode's board and on "all".
 //
 // Boards have no TTL, so Redis must evict with volatile-* (every cache key has a TTL). The parent rebuilds every
-// board from Postgres when Redis lost them, when the size or the stats change, and once a day, which also refills
-// boards that lost an entry to a player who dropped out of the top.
+// board from Postgres when Redis lost some or all of them, when the size or the stats change, and once a day, which also
+// refills boards that lost an entry to a player who dropped out of the top.
 
 // Modes are the boards every stat has. "all" mixes every game mode.
 var Modes = []string{"all", "normal", "ironman", "stranded", "bingo"}
@@ -40,10 +40,15 @@ const (
 	// rebuiltKey is set for rebuildEvery after a full rebuild. It lives in Redis so that a restart, which every
 	// deploy is, doesn't rebuild the boards again: a rebuild scans every stored member and took most of the CPU and
 	// a few hundred MB for the first minutes after each start.
-	rebuiltKey   = "lb:rebuilt"
-	boardsKey    = "lb:boards"
+	rebuiltKey = "lb:rebuilt"
+	boardsKey  = "lb:boards"
+	// lostKey is the set of boards Redis dropped since the last rebuild. Such a board starts again with only the
+	// players whose value changes, so it looks complete while the best ones are missing.
+	lostKey      = "lb:lost"
 	rebuildEvery = 24 * time.Hour
 	checkEvery   = 10 * time.Minute
+	// repairEvery is how often lost boards may cause a rebuild, which is too heavy to run each time Redis evicts one.
+	repairEvery = 6 * time.Hour
 )
 
 var (
@@ -85,8 +90,11 @@ func isMode(mode string) bool {
 }
 
 // putScript adds an entry and trims the board to its size. It returns the lowest score left once the board is full,
-// which the caller remembers to skip values that can't get on.
+// which the caller remembers to skip values that can't get on. A known board that isn't there was lost.
 var putScript = redis.NewScript(`
+if redis.call('EXISTS', KEYS[1]) == 0 and redis.call('SISMEMBER', KEYS[2], KEYS[1]) == 1 then
+	redis.call('SADD', KEYS[3], KEYS[1])
+end
 redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2])
 redis.call('SADD', KEYS[2], KEYS[1])
 local n = redis.call('ZCARD', KEYS[1])
@@ -99,6 +107,29 @@ if n >= size then
 	return redis.call('ZRANGE', KEYS[1], 0, 0, 'WITHSCORES')[2]
 end
 return false`)
+
+// removeScript takes an entry off a board and forgets the board when that was its last one, so that it doesn't count
+// as lost.
+var removeScript = redis.NewScript(`
+if redis.call('ZREM', KEYS[1], ARGV[1]) == 1 and redis.call('EXISTS', KEYS[1]) == 0 then
+	redis.call('SREM', KEYS[2], KEYS[1])
+end
+return 0`)
+
+func loadScripts(ctx context.Context, client redis.Scripter) error {
+	if err := putScript.Load(ctx, client).Err(); err != nil {
+		return err
+	}
+	return removeScript.Load(ctx, client).Err()
+}
+
+func putEntry(ctx context.Context, pipe redis.Pipeliner, board string, score float64, entity string, size int64) *redis.Cmd {
+	return putScript.EvalSha(ctx, pipe, []string{board, boardsKey, lostKey}, score, entity, size)
+}
+
+func removeEntry(ctx context.Context, pipe redis.Pipeliner, board, entity string) {
+	removeScript.EvalSha(ctx, pipe, []string{board, boardsKey}, entity)
+}
 
 // thresholds holds the lowest score of each full board (parent only). A stale threshold only means a value is
 // written that the script trims again, or skipped until the next daily rebuild.
@@ -137,7 +168,7 @@ func syncBoards(ctx context.Context, entity string, old *boardState, now boardSt
 					continue
 				}
 				for _, board := range []string{boardKey(key, "all"), boardKey(key, oldMode)} {
-					pipe.ZRem(ctx, board, entity)
+					removeEntry(ctx, pipe, board, entity)
 					// The board may no longer be full; its old lowest score would keep values off it.
 					thresholds.Delete(board)
 				}
@@ -165,7 +196,7 @@ func syncBoards(ctx context.Context, entity string, old *boardState, now boardSt
 							continue
 						}
 					}
-					puts = append(puts, put{board, putScript.EvalSha(ctx, pipe, []string{board, boardsKey}, score, entity, size)})
+					puts = append(puts, put{board, putEntry(ctx, pipe, board, score, entity, size)})
 				}
 			}
 		}
@@ -191,7 +222,7 @@ func syncBoards(ctx context.Context, entity string, old *boardState, now boardSt
 
 	err = run()
 	if err != nil && strings.Contains(err.Error(), "NOSCRIPT") {
-		if err := putScript.Load(ctx, client).Err(); err != nil {
+		if err := loadScripts(ctx, client); err != nil {
 			return err
 		}
 		err = run()
@@ -214,9 +245,9 @@ func forceSync(ctx context.Context, entity string, state boardState) error {
 			for _, mode := range Modes {
 				board := boardKey(key, mode)
 				if state.ranked && (mode == "all" || mode == own) {
-					putScript.EvalSha(ctx, pipe, []string{board, boardsKey}, boardScore(key, value.value), entity, size)
+					putEntry(ctx, pipe, board, boardScore(key, value.value), entity, size)
 				} else {
-					pipe.ZRem(ctx, board, entity)
+					removeEntry(ctx, pipe, board, entity)
 				}
 			}
 		}
@@ -228,7 +259,7 @@ func forceSync(ctx context.Context, entity string, state boardState) error {
 	}
 	err = run()
 	if err != nil && strings.Contains(err.Error(), "NOSCRIPT") {
-		if err := putScript.Load(ctx, client).Err(); err != nil {
+		if err := loadScripts(ctx, client); err != nil {
 			return err
 		}
 		err = run()
@@ -254,14 +285,25 @@ func markRebuildDirty(entity string) {
 
 func runLeaderboards() {
 	if client, err := db.Redis(); err == nil {
-		_ = putScript.Load(context.Background(), client).Err()
+		_ = loadScripts(context.Background(), client)
 	}
+	var repaired time.Time
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 		if client, err := db.Redis(); err == nil {
 			ready, _ := client.Get(ctx, readyKey).Result()
 			recent, recentErr := client.Exists(ctx, rebuiltKey).Result()
-			if recentErr == nil && (ready != readyValue() || recent == 0) {
+			due := ready != readyValue() || recent == 0
+			if recentErr == nil && !due && time.Since(repaired) >= repairEvery {
+				if lost, err := lostBoards(ctx, client); err != nil {
+					fmt.Printf("[STORE] could not check the leaderboards: %v\n", err)
+				} else if len(lost) > 0 {
+					fmt.Printf("[STORE] Redis lost %d leaderboards (%s, ...); rebuilding\n", len(lost), lost[0])
+					warnAboutEviction(ctx)
+					due, repaired = true, time.Now()
+				}
+			}
+			if recentErr == nil && due {
 				if err := rebuildBoards(ctx); err != nil && !errors.Is(err, errNoRebuildLock) {
 					fmt.Printf("[STORE] could not rebuild the leaderboards: %v\n", err)
 				}
@@ -270,6 +312,36 @@ func runLeaderboards() {
 		cancel()
 		time.Sleep(checkEvery)
 	}
+}
+
+// lostBoards returns the boards Redis dropped, whether they are still missing or were started again since.
+func lostBoards(ctx context.Context, client *redis.Client) ([]string, error) {
+	boards, err := client.SMembers(ctx, boardsKey).Result()
+	if err != nil {
+		return nil, err
+	}
+	pipe := client.Pipeline()
+	exists := make([]*redis.IntCmd, len(boards))
+	for i, board := range boards {
+		exists[i] = pipe.Exists(ctx, board)
+	}
+	if len(boards) > 0 {
+		if _, err := pipe.Exec(ctx); err != nil {
+			return nil, err
+		}
+	}
+	var missing []any
+	for i, board := range boards {
+		if exists[i].Val() == 0 {
+			missing = append(missing, board)
+		}
+	}
+	if len(missing) > 0 {
+		if err := client.SAdd(ctx, lostKey, missing...).Err(); err != nil {
+			return nil, err
+		}
+	}
+	return client.SMembers(ctx, lostKey).Result()
 }
 
 // topEntries is a min-heap that keeps the best entries of one board while scanning.
@@ -382,6 +454,10 @@ func rebuildBoards(ctx context.Context) error {
 		return err
 	}
 
+	lost, err := client.SMembers(ctx, lostKey).Result()
+	if err != nil {
+		return err
+	}
 	written := make(map[string]bool, len(set.boards))
 	pipe := client.Pipeline()
 	for board, top := range set.boards {
@@ -402,6 +478,9 @@ func rebuildBoards(ctx context.Context) error {
 			pipe.Del(ctx, board)
 			pipe.SRem(ctx, boardsKey, board)
 		}
+	}
+	for _, board := range lost {
+		pipe.SRem(ctx, lostKey, board)
 	}
 	if _, err := pipe.Exec(ctx); err != nil {
 		return err
@@ -586,12 +665,13 @@ func LeaderboardPage(ctx context.Context, key, mode string, offset, limit int64)
 	pipe := client.Pipeline()
 	total := pipe.ZCard(ctx, board)
 	ready := pipe.Get(ctx, readyKey)
+	lost := pipe.SIsMember(ctx, lostKey, board)
 	ranked := pipe.ZRevRangeWithScores(ctx, board, offset, offset+limit-1)
 	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 		return Page{}, err
 	}
 
-	page := Page{Total: total.Val(), Ready: ready.Val() == readyValue()}
+	page := Page{Total: total.Val(), Ready: ready.Val() == readyValue() && !lost.Val()}
 	entities := make([]string, 0, len(ranked.Val()))
 	scores := map[string]float64{}
 	ranks := make([]int64, len(ranked.Val()))
