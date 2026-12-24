@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.3
 	github.com/SkyCryptWebsite/SkyCrypt-Types v0.1.28
-	github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.26
+	github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.27
 	github.com/bytedance/sonic v1.15.4
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/danielgtaylor/huma/v2 v2.39.1
