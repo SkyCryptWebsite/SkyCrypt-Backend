@@ -15,6 +15,28 @@ type MuseumConstants struct {
 	ArmorSets    map[string][]string
 	Children     map[string]string
 	Categories   map[string][]string
+	// DonationXP is the museum XP per donated item or armor set.
+	DonationXP map[string]int
+	// Aliases maps other forms of an item (starred, for example) to the one the museum counts.
+	Aliases map[string]string
+}
+
+// DonatedXP adds up the museum XP of donated items and armor sets, which Hypixel doesn't send. Donating an item also
+// counts the lower tiers of it. Special items and ones that left the museum give nothing.
+func (m *MuseumConstants) DonatedXP(donated []string) int64 {
+	counted := make(map[string]bool, len(donated))
+	total := int64(0)
+	for _, id := range donated {
+		if alias, ok := m.Aliases[id]; ok {
+			id = alias
+		}
+		for id != "" && !counted[id] {
+			counted[id] = true
+			total += int64(m.DonationXP[id])
+			id = m.Children[id]
+		}
+	}
+	return total
 }
 
 // museumConstants is rebuilt hourly and swapped in whole, so readers need no lock.
@@ -84,6 +106,8 @@ func rebuildMuseum() {
 		ArmorSets:    make(map[string][]string),
 		ArmorSetToId: make(map[string]string),
 		Categories:   make(map[string][]string),
+		DonationXP:   make(map[string]int),
+		Aliases:      make(map[string]string),
 	}
 
 	for _, cat := range MUSEUM_CATEGORIES {
@@ -110,6 +134,17 @@ func rebuildMuseum() {
 			for parentKey, parentValue := range item.MuseumData.Parent {
 				output.Children[parentValue] = parentKey
 			}
+		}
+
+		for _, alias := range item.MuseumData.MappedItemIDs {
+			output.Aliases[alias] = item.SkyblockID
+		}
+		if item.MuseumData.Experience > 0 {
+			output.DonationXP[item.SkyblockID] = item.MuseumData.Experience
+		}
+		for setId, xp := range item.MuseumData.ArmorSetExperience {
+			// Pieces of a few sets disagree by a point or two.
+			output.DonationXP[setId] = max(output.DonationXP[setId], xp)
 		}
 
 		if item.MuseumData.ArmorSetExperience != nil {

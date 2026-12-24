@@ -193,7 +193,14 @@ func ingestBody(ctx context.Context, kind, id string, body []byte, fetchedAt tim
 		if !successful(body) {
 			return nil
 		}
-		return storeBlob(ctx, id, kindMuseum, body, fetchedAt)
+		_, _, known := readBlob(ctx, id, kindMuseum)
+		if err := storeBlob(ctx, id, kindMuseum, body, fetchedAt); err != nil {
+			return err
+		}
+		if err := captureWrappedMuseum(ctx, id, body, !known, fetchedAt); err != nil {
+			logWrappedFailure(err)
+		}
+		return nil
 	case "garden":
 		if !successful(body) {
 			return nil
@@ -317,22 +324,11 @@ func storeProfiles(ctx context.Context, uuidText string, body []byte, fetchedAt 
 		if err := profileDecoder.Unmarshal(object, &light); err != nil {
 			return err
 		}
-		write := profileWrite{id: id, cuteName: cuteName, gameMode: gameModes[light.GameMode]}
-		for memberText, member := range light.Members {
-			memberUUID, err := parseUUID(memberText)
-			if err != nil {
-				return err
-			}
-			m := memberUpdate{uuid: memberUUID}
-			m.values, m.hidden = memberStatValues(&member)
-			if member.Profile != nil {
-				m.removed = member.Profile.DeletionNotice != nil ||
-					(member.Profile.CoopInvitation != nil && !member.Profile.CoopInvitation.Confirmed)
-			}
-			write.members = append(write.members, m)
+		write, err := lightProfile(id, light, object)
+		if err != nil {
+			return err
 		}
-		slices.SortFunc(write.members, func(a, b memberUpdate) int { return compareUUID(a.uuid, b.uuid) })
-		write.object = object
+		write.cuteName = cuteName
 
 		if write.packed, err = Pack(object); err != nil {
 			return err
@@ -435,7 +431,12 @@ func storeProfiles(ctx context.Context, uuidText string, body []byte, fetchedAt 
 func updateLeaderboardValues(ctx context.Context, requester [16]byte, profiles []profileWrite, blobs []blobWrite, seenAt time.Time) error {
 	ids := make([][16]byte, len(profiles))
 	for i, p := range profiles {
-		update := profileValueUpdate{id: p.id, gameMode: p.gameMode, members: p.members, networth: profileNetworth(ctx, p.id, p.object)}
+		networth, wrappedNetworth := profileNetworth(ctx, p.id, p.object)
+		// Before the leaderboards, which add to the members' values.
+		if err := captureWrapped(ctx, p, wrappedNetworth, seenAt); err != nil {
+			logWrappedFailure(err)
+		}
+		update := profileValueUpdate{id: p.id, gameMode: p.gameMode, members: p.members, networth: networth}
 		if err := updateProfileValues(ctx, update, seenAt); err != nil {
 			return err
 		}
@@ -461,6 +462,26 @@ func updateLeaderboardValues(ctx context.Context, requester [16]byte, profiles [
 	}
 	rows.Close()
 	return reconcileProfiles(ctx, gone)
+}
+
+// lightProfile reads what ingest needs to know about a profile and its members.
+func lightProfile(id [16]byte, light profileLight, object []byte) (profileWrite, error) {
+	write := profileWrite{id: id, gameMode: gameModes[light.GameMode], object: object}
+	for memberText, member := range light.Members {
+		memberUUID, err := parseUUID(memberText)
+		if err != nil {
+			return write, err
+		}
+		m := memberUpdate{uuid: memberUUID}
+		m.values, m.hidden = memberStatValues(&member)
+		if member.Profile != nil {
+			m.removed = member.Profile.DeletionNotice != nil ||
+				(member.Profile.CoopInvitation != nil && !member.Profile.CoopInvitation.Confirmed)
+		}
+		write.members = append(write.members, m)
+	}
+	slices.SortFunc(write.members, func(a, b memberUpdate) int { return compareUUID(a.uuid, b.uuid) })
+	return write, nil
 }
 
 func isSelected(raw []byte) bool {

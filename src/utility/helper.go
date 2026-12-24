@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -623,6 +624,30 @@ func SendWebhook(endpoint string, err interface{}, stack []byte) {
 		fmt.Printf("Webhook returned non-success status: %d\n", resp.StatusCode)
 		return
 	}
+}
+
+// SendWebhookMessage posts a plain message, for things that aren't errors, to the same Discord webhook.
+func SendWebhookMessage(title, text string) error {
+	webhookURL := os.Getenv("DISCORD_WEBHOOK")
+	if webhookURL == "" {
+		return errors.New("DISCORD_WEBHOOK is not set")
+	}
+	body, err := json.Marshal(map[string]any{
+		"username": "SkyCrypt Monitor",
+		"embeds":   []map[string]any{{"title": title, "description": security.RedactString(text), "color": 0x3B82F6}},
+	})
+	if err != nil {
+		return err
+	}
+	resp, err := webhookClient.Post(webhookURL, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return security.RedactError(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("webhook returned status %d", resp.StatusCode)
+	}
+	return nil
 }
 
 func generateErrorHash(endpoint, errorStr string) string {

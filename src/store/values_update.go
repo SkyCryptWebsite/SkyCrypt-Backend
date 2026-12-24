@@ -12,8 +12,6 @@ import (
 	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
 	"github.com/jackc/pgx/v5"
 	jsoniter "github.com/json-iterator/go"
-
-	"skycrypt/src/models"
 )
 
 // memberUpdate is what one profiles response says about one member.
@@ -231,14 +229,16 @@ func updateGardenValues(ctx context.Context, profileID [16]byte, body []byte, se
 
 // profileNetworth computes networth and non-cosmetic networth for every member of a raw profile object, with the
 // museum stored for the profile if there is one. Members whose inventory API is off (no inv_contents) are left out, so
-// their last known networth stays.
-func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) map[[16]byte]map[string]int64 {
+// their last known networth stays. The second result is the same members' networth for Wrapped, with the
+// unsoulbound totals. It is empty until the profile's museum is known: Hypixel's museum is only fetched for profiles
+// somebody opens, and adding it later would look like the player had earned it.
+func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) (ranked, snapshot map[[16]byte]map[string]int64) {
 	var profile struct {
 		Members map[string]skycrypttypes.Member `json:"members"`
 		Banking *skycrypttypes.Banking          `json:"banking"`
 	}
 	if err := profileDecoder.Unmarshal(object, &profile); err != nil {
-		return nil
+		return nil, nil
 	}
 	var bank float64
 	if profile.Banking != nil && profile.Banking.Balance != nil {
@@ -246,14 +246,12 @@ func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) map
 	}
 
 	var museums map[string]*skycrypttypes.Museum
+	hasMuseum := false
 	if body, _, ok := readBlob(ctx, formatUUID(profileID), kindMuseum); ok && len(body) > 0 {
-		var response models.HypixelMuseumResponse
-		if profileDecoder.Unmarshal(body, &response) == nil {
-			museums = response.Members
-		}
+		museums, hasMuseum = parseMuseums(body), true
 	}
 
-	out := map[[16]byte]map[string]int64{}
+	ranked, snapshot = map[[16]byte]map[string]int64{}, map[[16]byte]map[string]int64{}
 	for uuidText, member := range profile.Members {
 		// With the API off Hypixel still sends the sacks bag, which would replace their networth with a fraction of it.
 		if member.Inventory == nil || member.Inventory.Inventory.Data == "" {
@@ -276,7 +274,15 @@ func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) map
 		if nonCosmetic != nil && nonCosmetic.Networth > 0 {
 			values["networth_noncosmetic"] = int64(math.Round(nonCosmetic.Networth))
 		}
-		out[uuid] = values
+		ranked[uuid] = values
+		if hasMuseum && normal != nil && nonCosmetic != nil && normal.Networth > 0 {
+			snapshot[uuid] = map[string]int64{
+				"networth:total":                   roundStat(normal.Networth),
+				"networth:unsoulbound":             roundStat(normal.UnsoulboundNetworth),
+				"networth:total_noncosmetic":       roundStat(nonCosmetic.Networth),
+				"networth:unsoulbound_noncosmetic": roundStat(nonCosmetic.UnsoulboundNetworth),
+			}
+		}
 	}
-	return out
+	return ranked, snapshot
 }

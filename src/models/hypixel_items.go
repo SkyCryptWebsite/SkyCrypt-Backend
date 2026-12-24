@@ -98,4 +98,5 @@ type hypixelItemMuseumData struct {
 	ArmorSetExperience map[string]int    `json:"armor_set_donation_xp"`
 	Category           string            `json:"category"`
 	GameStage          string            `json:"game_stage"`
+	MappedItemIDs      []string          `json:"mapped_item_ids"`
 }

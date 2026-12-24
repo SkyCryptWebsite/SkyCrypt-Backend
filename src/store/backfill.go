@@ -92,7 +92,8 @@ func recomputeProfile(ctx context.Context, profileID [16]byte, gameMode int16) e
 	if err := profileDecoder.Unmarshal(object, &light); err != nil {
 		return err
 	}
-	update := profileValueUpdate{id: profileID, gameMode: gameMode, networth: profileNetworth(ctx, profileID, object)}
+	update := profileValueUpdate{id: profileID, gameMode: gameMode}
+	update.networth, _ = profileNetworth(ctx, profileID, object)
 	for memberText, member := range light.Members {
 		uuid, err := parseUUID(memberText)
 		if err != nil {

@@ -59,7 +59,7 @@ func TestInventoryHiddenWithOnlyTheSacksBag(t *testing.T) {
 // A member with the inventory API off keeps their stored networth instead of getting one from their sacks bag.
 func TestProfileNetworthSkipsHiddenInventories(t *testing.T) {
 	object := []byte(`{"members":{"11111111111111111111111111111111":{"inventory":{"bag_contents":{"sacks_bag":{"type":0,"data":""}}},"currencies":{"coin_purse":1000000}}}}`)
-	if got := profileNetworth(context.Background(), [16]byte{}, object); len(got) != 0 {
+	if got, _ := profileNetworth(context.Background(), [16]byte{}, object); len(got) != 0 {
 		t.Fatalf("got networth for a hidden inventory: %v", got)
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"skycrypt/src/db"
+	"skycrypt/src/wrapped"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,6 +70,8 @@ func Init(ctx context.Context) error {
 		go runArchive()
 		warnAboutEviction(ctx)
 		go runStatsBackfill()
+		wrapped.Start()
+		go runWrappedCopy()
 		go runLeaderboards()
 		go runHealthCheck()
 	})
