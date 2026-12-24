@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +20,7 @@ import (
 
 	mr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer"
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -57,7 +60,7 @@ var loadRenderedTextureIndexForRefresh = refreshRenderedTextureIndex
 
 const (
 	renderedResourcePackManifestSchemaVersion  = 1
-	renderedResourcePackManifestRendererModule = "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer@v0.2.6|custom-model-pack-filter-v2"
+	renderedResourcePackManifestRendererModule = "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer@v0.3.4|custom-model-pack-filter-v3"
 	renderedResourcePackManifestFileName       = "resourcepacks-manifest.json"
 )
 
@@ -541,8 +544,65 @@ func warmMissingSkyBlockTexturesWithRendererResult(ctx context.Context, renderer
 		}
 	}
 
-	fmt.Printf("[CUSTOM_RESOURCES] Pre-rendered %d SkyBlock items for packs %s, skipped %d, failed %d in %s\n", output.Succeeded, packSignature, output.Skipped, output.Failed, time.Since(timeNow))
+	byModel, err := preRenderByItemModel(ctx, renderer, packIDs, output.Entries, options.Workers)
+	if err != nil {
+		return result, err
+	}
+	for _, path := range byModel {
+		result.OutputPaths[renderedOutputPathKey(path)] = struct{}{}
+	}
+
+	fmt.Printf("[CUSTOM_RESOURCES] Pre-rendered %d SkyBlock items for packs %s, skipped %d, failed %d in %s\n", output.Succeeded+len(byModel), packSignature, output.Skipped, output.Failed-len(byModel), time.Since(timeNow))
 	return result, nil
+}
+
+// preRenderByItemModel renders the items a pack only knows by their item model, such as DIVAN_DRILL whose model is
+// called divans_drill, and returns the files it wrote. Without them the lookup by SkyBlock ID would answer with a pack
+// further down the list.
+func preRenderByItemModel(ctx context.Context, renderer *mr.Renderer, packIDs []string, entries []mr.PreRenderedItem, workers int) ([]string, error) {
+	inputs := itemModelInputsToPreRender(entries, packIDs, constants.ItemsSnapshot())
+	paths := make([]string, len(inputs))
+
+	g, groupCtx := errgroup.WithContext(ctx)
+	g.SetLimit(workers)
+	for i, input := range inputs {
+		g.Go(func() error {
+			if err := groupCtx.Err(); err != nil {
+				return err
+			}
+			rendered, err := renderer.RenderItemNBTWithPackIDs(itemTextureInputRenderMap(input), packIDsForRenderer(packIDs))
+			if err != nil || !slices.Contains(packIDs, rendered.TexturePackID) {
+				return nil
+			}
+			paths[i] = rendered.Path
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(paths, func(path string) bool { return strings.TrimSpace(path) == "" }), nil
+}
+
+func itemModelInputsToPreRender(entries []mr.PreRenderedItem, packIDs []string, items map[string]models.ProcessedHypixelItem) []ItemTextureInput {
+	inputs := make([]ItemTextureInput, 0)
+	for _, entry := range entries {
+		item, ok := items[entry.InputID]
+		if entry.Path != "" || !ok || !strings.Contains(item.ItemModel, ":") || strings.HasPrefix(item.ItemModel, "minecraft:") {
+			continue
+		}
+		input := ItemTextureInput{
+			ID:         strings.ToLower(item.Material),
+			ItemModel:  item.ItemModel,
+			SkyBlockID: item.SkyblockID,
+			NumericID:  item.ItemId,
+			Damage:     item.Damage,
+		}
+		if len(rendererPackIDsForInput(input, packIDs)) > 0 {
+			inputs = append(inputs, input)
+		}
+	}
+	return inputs
 }
 
 func skyBlockItemIDsToPreRender(itemIDs []string, indexPackID string, overwrite bool) []string {

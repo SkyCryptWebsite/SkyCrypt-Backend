@@ -23,6 +23,7 @@ default:
 
 - assets/resourcepacks/FurfSky/**
 - assets/resourcepacks/Hypixel_Plus/**
+- assets/resourcepacks/SkyBlock_Legacy/**
 - assets/resourcepacks/Vanilla/**
 - assets/static/armor/**
 - assets/static/potions/**

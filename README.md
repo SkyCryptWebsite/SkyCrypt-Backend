@@ -224,6 +224,7 @@ SkyCrypt Backend uses a split license model:
 | Third-party Go dependencies | Their respective licenses | See upstream module metadata and `go.sum`. |
 | FurfSky Reborn resource-pack assets | Upstream FurfSky Reborn terms | These assets are not relicensed under GNU AGPLv3. See [`NOTICE`](./NOTICE) and [`REUSE.toml`](./REUSE.toml). |
 | Hypixel Plus resource-pack assets | CC-BY-NC-ND-4.0 | These assets are not relicensed under GNU AGPLv3. See [`NOTICE`](./NOTICE) and [`REUSE.toml`](./REUSE.toml). |
+| Hypixel SkyBlock Legacy resource-pack assets | [All rights reserved](./LICENSES/LicenseRef-SkyBlock-Legacy.txt) | These assets are not relicensed under GNU AGPLv3. See [`NOTICE`](./NOTICE) and [`REUSE.toml`](./REUSE.toml). |
 | Minecraft/Mojang-derived assets and rendering helper assets | Upstream Mojang/Microsoft terms | These assets are not relicensed under GNU AGPLv3. See [`NOTICE`](./NOTICE) and [`REUSE.toml`](./REUSE.toml). |
 | Asset files pending provenance review | Their respective rights holders | These assets are not relicensed under GNU AGPLv3 by default. |
 | SkyCrypt brand/logo assets (`assets/static/favicon.ico`, `assets/static/skycrypt-api.avif`) | [All rights reserved](./LICENSES/LicenseRef-SkyCrypt-Brand.txt) | Use only to refer or link to SkyCrypt. Deployments of SkyCrypt must use their own branding. See [`NOTICE`](./NOTICE). |

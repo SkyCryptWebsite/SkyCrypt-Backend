@@ -1,0 +1,9 @@
+Hypixel SkyBlock Legacy resource pack
+Source: https://modrinth.com/resourcepack/hypixel-skyblock-legacy
+
+All rights reserved. Modrinth lists the pack as "All Rights Reserved" and links
+no license text. SkyCrypt includes it with permission. That permission does not
+extend to anyone else: do not treat this notice as a copyright license grant.
+
+Credits, from the pack's credit.txt: nightlibra, chndrh, Portoss, momenazhar and
+Hypixel SkyBlock.

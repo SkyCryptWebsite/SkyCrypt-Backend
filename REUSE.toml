@@ -27,6 +27,14 @@ SPDX-License-Identifier = "CC-BY-NC-ND-4.0"
 
 [[annotations]]
 path = [
+  "assets/resourcepacks/SkyBlock_Legacy/**"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "nightlibra, chndrh, Portoss, momenazhar and Hypixel"
+SPDX-License-Identifier = "LicenseRef-SkyBlock-Legacy"
+
+[[annotations]]
+path = [
   "assets/resourcepacks/Vanilla/**",
   "assets/static/armor/**",
   "assets/static/potions/**"

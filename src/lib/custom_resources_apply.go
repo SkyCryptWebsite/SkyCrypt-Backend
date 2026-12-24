@@ -460,8 +460,8 @@ func indexResourcePackArchives(packDir string, models map[string]struct{}) error
 		}
 		for _, archiveFile := range archive.File {
 			archivePath := strings.ToLower(filepath.ToSlash(archiveFile.Name))
-			if strings.HasPrefix(archivePath, "assets/") && strings.Contains(archivePath, "/models/") && strings.HasSuffix(archivePath, ".json") {
-				models[archivePath] = struct{}{}
+			if modelPath := archiveModelPath(archivePath); modelPath != "" {
+				models[modelPath] = struct{}{}
 			}
 			if archivePath != "pack.cats" {
 				continue
@@ -482,6 +482,20 @@ func indexResourcePackArchives(packDir string, models map[string]struct{}) error
 		_ = archive.Close()
 	}
 	return nil
+}
+
+// archiveModelPath returns the model a file in a pack's zip provides, or "" for other files. Packs may keep files in
+// overlay directories (legacy/assets/...), and an item definition alone is enough: it can point at a vanilla model.
+func archiveModelPath(archivePath string) string {
+	index := strings.Index(archivePath, "assets/")
+	if index < 0 || (index > 0 && archivePath[index-1] != '/') || !strings.HasSuffix(archivePath, ".json") {
+		return ""
+	}
+	parts := strings.SplitN(archivePath[index:], "/", 4)
+	if len(parts) != 4 || (parts[2] != "models" && parts[2] != "items") {
+		return ""
+	}
+	return strings.Join([]string{"assets", parts[1], "models", parts[3]}, "/")
 }
 
 func extractResourcePackModelPaths(data []byte) map[string]struct{} {
