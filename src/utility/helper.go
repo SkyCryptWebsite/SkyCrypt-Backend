@@ -148,7 +148,37 @@ var titleCasers = sync.Pool{New: func() any {
 	return &caser
 }}
 
+// titleCased keeps the results: almost every call is for a mob, item or stat ID from a small fixed set, and casing the
+// kill list alone took a tenth of a page build's allocations.
+var titleCased = struct {
+	sync.RWMutex
+	names map[string]string
+}{names: map[string]string{}}
+
+// maxTitleCased bounds the names, which come from Hypixel's data.
+const maxTitleCased = 8192
+
 func TitleCase(s string) string {
+	titleCased.RLock()
+	name, ok := titleCased.names[s]
+	titleCased.RUnlock()
+	if ok {
+		return name
+	}
+
+	// Cloned, since s may point into a whole response body, which the map would keep in memory.
+	s = strings.Clone(s)
+	name = titleCase(s)
+	titleCased.Lock()
+	if len(titleCased.names) >= maxTitleCased {
+		titleCased.names = make(map[string]string, maxTitleCased)
+	}
+	titleCased.names[s] = name
+	titleCased.Unlock()
+	return name
+}
+
+func titleCase(s string) string {
 	caser := titleCasers.Get().(*cases.Caser)
 	defer titleCasers.Put(caser)
 

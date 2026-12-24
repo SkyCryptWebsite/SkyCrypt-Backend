@@ -88,6 +88,16 @@ func TestQueuedRenderMatchesInlineRender(t *testing.T) {
 		t.Fatalf("pending marker left behind: %v", pending)
 	}
 
+	// The same job queued twice, as happens when its pending marker expires in a long queue, renders once.
+	resultKey := renderResultPrefix + renderJobKey(payload)
+	if err := client.Expire(ctx, resultKey, renderMissTTL).Err(); err != nil {
+		t.Fatal(err)
+	}
+	renderQueuedJob(client, payload)
+	if ttl := client.TTL(ctx, resultKey).Val(); ttl > renderMissTTL {
+		t.Fatalf("a finished job was rendered again: result TTL went back to %v", ttl)
+	}
+
 	second := NewTextureApplyContext([]string{"HYPIXEL_PACK"})
 	served := ApplyTextureInput(input, second)
 	if served != inline || second.Stats.RenderAttempts != 0 {

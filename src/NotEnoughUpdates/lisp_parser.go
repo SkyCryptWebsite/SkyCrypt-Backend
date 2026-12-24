@@ -15,6 +15,24 @@ type LispEnv map[string]LispValue
 
 type lispExpr = interface{}
 
+// lispScope is what a symbol can refer to: the arguments of the defun being called, if any, then the environment.
+// A call used to copy the whole environment to add its arguments, which was most of the time a skill tree took.
+type lispScope struct {
+	env    LispEnv
+	params []string
+	args   []LispValue
+}
+
+func (s *lispScope) lookup(name string) (LispValue, bool) {
+	for i, param := range s.params {
+		if param == name {
+			return s.args[i], true
+		}
+	}
+	value, ok := s.env[name]
+	return value, ok
+}
+
 type LispParser struct {
 	env LispEnv
 }
@@ -35,7 +53,7 @@ func (p *LispParser) Parse(input string) (LispValue, error) {
 	if err != nil {
 		return nil, err
 	}
-	return evaluate(expr, p.env)
+	return evaluate(expr, &lispScope{env: p.env})
 }
 
 func newBaseEnv() LispEnv {
@@ -110,7 +128,7 @@ func registerDefuns(env LispEnv, defuns []string) {
 		if err != nil {
 			panic(fmt.Sprintf("failed to parse stdlib defun: %v", err))
 		}
-		_, err = evaluate(expr, env)
+		_, err = evaluate(expr, &lispScope{env: env})
 		if err != nil {
 			panic(fmt.Sprintf("failed to evaluate stdlib defun: %v", err))
 		}
@@ -169,7 +187,7 @@ func isExpression(s string) bool {
 	return strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")")
 }
 
-func evaluate(x lispExpr, env LispEnv) (LispValue, error) {
+func evaluate(x lispExpr, scope *lispScope) (LispValue, error) {
 	switch v := x.(type) {
 	case string:
 		if isExpression(v) {
@@ -178,9 +196,9 @@ func evaluate(x lispExpr, env LispEnv) (LispValue, error) {
 			if err != nil {
 				return nil, err
 			}
-			return evaluate(parsed, env)
+			return evaluate(parsed, scope)
 		}
-		val, ok := env[v]
+		val, ok := scope.lookup(v)
 		if !ok {
 			return nil, fmt.Errorf("undefined symbol: %s", v)
 		}
@@ -205,12 +223,9 @@ func evaluate(x lispExpr, env LispEnv) (LispValue, error) {
 				paramNames[i] = p.(string)
 			}
 
+			env := scope.env
 			env[name] = LispFunc(func(args ...LispValue) LispValue {
-				localEnv := copyEnv(env)
-				for i, param := range paramNames {
-					localEnv[param] = args[i]
-				}
-				result, err := evaluate(body, localEnv)
+				result, err := evaluate(body, &lispScope{env: env, params: paramNames, args: args})
 				if err != nil {
 					panic(fmt.Sprintf("error in defun %s: %v", name, err))
 				}
@@ -221,20 +236,20 @@ func evaluate(x lispExpr, env LispEnv) (LispValue, error) {
 
 		// Check for 'if' special form — lazy evaluation of branches
 		if sym, ok := v[0].(string); ok && sym == "if" {
-			condVal, err := evaluate(v[1], env)
+			condVal, err := evaluate(v[1], scope)
 			if err != nil {
 				return nil, err
 			}
 			if toBool(condVal) {
-				return evaluate(v[2], env)
+				return evaluate(v[2], scope)
 			}
-			return evaluate(v[3], env)
+			return evaluate(v[3], scope)
 		}
 
 		// Normal function call: evaluate all subexpressions
 		evaluated := make([]LispValue, len(v))
 		for i, exp := range v {
-			val, err := evaluate(exp, env)
+			val, err := evaluate(exp, scope)
 			if err != nil {
 				return nil, err
 			}
@@ -251,14 +266,6 @@ func evaluate(x lispExpr, env LispEnv) (LispValue, error) {
 	default:
 		return nil, fmt.Errorf("unexpected expression type: %T", x)
 	}
-}
-
-func copyEnv(env LispEnv) LispEnv {
-	newEnv := make(LispEnv, len(env))
-	for k, v := range env {
-		newEnv[k] = v
-	}
-	return newEnv
 }
 
 func toFloat(v LispValue) float64 {

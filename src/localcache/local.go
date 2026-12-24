@@ -2,7 +2,9 @@ package localcache
 
 import (
 	"container/list"
+	"math"
 	"os"
+	"runtime/debug"
 	"runtime/metrics"
 	"strconv"
 	"sync"
@@ -161,8 +163,10 @@ func memoryPressure() bool {
 	if limitMB <= 0 {
 		return false
 	}
+	// What the last collection found in use. The size of the heap also counts garbage waiting to be collected, which
+	// at a high GOGC is most of it, and would halve the caches when nothing is short of memory.
 	// runtime/metrics reads this without the stop-the-world pause of runtime.ReadMemStats, which ran on every Set.
-	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	sample := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
 	metrics.Read(sample)
 	if sample[0].Value.Kind() != metrics.KindUint64 {
 		return false
@@ -175,9 +179,14 @@ var (
 	heapLimitMB   int
 )
 
+// localCacheHeapLimitMB is LOCAL_CACHE_HEAP_LIMIT_MB, or half of the process's memory limit (see configureMemoryLimit
+// in main.go), or 512 without one.
 func localCacheHeapLimitMB() int {
 	heapLimitOnce.Do(func() {
 		heapLimitMB = 512
+		if limit := debug.SetMemoryLimit(-1); limit < math.MaxInt64 {
+			heapLimitMB = int(limit >> 21)
+		}
 		if raw := os.Getenv("LOCAL_CACHE_HEAP_LIMIT_MB"); raw != "" {
 			if value, err := strconv.Atoi(raw); err == nil {
 				heapLimitMB = value

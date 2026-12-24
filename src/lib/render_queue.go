@@ -135,6 +135,11 @@ func renderQueuedJob(client *redis.Client, payload []byte) {
 		}
 	}()
 
+	// With a long queue the pending marker expires before the job's turn, and the item gets queued again.
+	if done, err := client.Exists(ctx, renderResultPrefix+key).Result(); err == nil && done > 0 {
+		return
+	}
+
 	var job renderJob
 	if err := json.Unmarshal(payload, &job); err != nil {
 		return

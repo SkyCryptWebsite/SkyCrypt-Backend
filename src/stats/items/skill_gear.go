@@ -72,12 +72,14 @@ func GetSkillGear(skill string, allItems []models.ProcessedItem) models.SkillGea
 
 	var inspect func([]models.ProcessedItem)
 	inspect = func(items []models.ProcessedItem) {
-		for _, item := range items {
-			itemID := GetId(item)
+		// By index: a ProcessedItem is large, and almost none of them belong to this skill.
+		for i := range items {
+			item := &items[i]
+			itemID := GetId(*item)
 			itemData, ok := constants.GetItem(itemID)
 			if ok && itemData.MuseumData != nil && strings.EqualFold(itemData.MuseumData.Category, category) {
 				owned := skillOwnedItem{
-					item:       item,
+					item:       *item,
 					itemID:     itemID,
 					category:   strings.ToUpper(itemData.Category),
 					baseRarity: rarityRank(itemData.Rarity),
@@ -128,9 +130,9 @@ func GetSkillGear(skill string, allItems []models.ProcessedItem) models.SkillGea
 
 				default:
 					if skillToolCategories[category][owned.category] {
-						tools = append(tools, item)
+						tools = append(tools, *item)
 					} else if isSkillMiscItem(category, owned.category) && !seenMiscIDs[itemID] {
-						misc = append(misc, item)
+						misc = append(misc, *item)
 						seenMiscIDs[itemID] = true
 					}
 				}

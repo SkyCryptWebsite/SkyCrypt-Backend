@@ -1,6 +1,8 @@
 package localcache
 
 import (
+	"runtime"
+	"runtime/debug"
 	"testing"
 	"time"
 )
@@ -59,4 +61,34 @@ func TestFullCacheEvictsTheOldest(t *testing.T) {
 			t.Errorf("%s should still be cached", key)
 		}
 	}
+}
+
+// Garbage waiting for a collection isn't memory pressure: at a high GOGC it is most of the heap, and counting it
+// halved the caches every few seconds.
+func TestGarbageIsNotMemoryPressure(t *testing.T) {
+	localCacheHeapLimitMB()
+	previousLimit := heapLimitMB
+	previousGC := debug.SetGCPercent(-1)
+	t.Cleanup(func() {
+		heapLimitMB = previousLimit
+		debug.SetGCPercent(previousGC)
+	})
+	heapLimitMB = 64
+	runtime.GC()
+
+	var block []byte
+	for range 128 {
+		block = make([]byte, 1<<20)
+	}
+	runtime.KeepAlive(block)
+	if memoryPressure() {
+		t.Error("128 MB of garbage counted as pressure on a 64 MB limit")
+	}
+
+	held := make([]byte, 128<<20)
+	runtime.GC()
+	if !memoryPressure() {
+		t.Error("128 MB in use didn't count as pressure on a 64 MB limit")
+	}
+	runtime.KeepAlive(held)
 }

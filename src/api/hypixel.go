@@ -257,8 +257,8 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 	}
 
 	if fresh {
-		cacheFresh(ctx, key, body, profilesCacheTTL)
 		parsedProfiles.Set(key, &response, parsedCacheTTL, 0)
+		cacheFreshParsed(ctx, key, body, profilesCacheTTL)
 	}
 	if utility.IsForensicsEnabled() {
 		forensics.Logger.Info("api_response_parsed",
@@ -371,8 +371,8 @@ func fetchMuseumFresh(ctx context.Context, profileId string) (map[string]*skycry
 	}
 
 	if fresh {
-		cacheFresh(ctx, key, body, museumCacheTTL)
 		parsedMuseums.Set(key, rawReponse.Members, parsedCacheTTL, 0)
+		cacheFreshParsed(ctx, key, body, museumCacheTTL)
 	}
 	return rawReponse.Members, nil
 }
@@ -507,6 +507,18 @@ func cacheFresh(ctx context.Context, key string, body []byte, ttl time.Duration)
 		store.Enqueue(ctx, key)
 		hypixelsync.Offer(ctx, key)
 	}
+}
+
+// cacheFreshParsed is cacheFresh for a body whose parsed form is already in this process's memory. Compressing and
+// sending a profiles body takes about 6 ms, and in a process serving alone nobody needs the Redis copy until the
+// parsed one expires, so the request doesn't wait for it. Other prefork children do need it at once.
+func cacheFreshParsed(ctx context.Context, key string, body []byte, ttl time.Duration) {
+	if fiber.IsChild() {
+		cacheFresh(ctx, key, body, ttl)
+		return
+	}
+	// The request may be over before this is.
+	go cacheFresh(context.WithoutCancel(ctx), key, body, ttl)
 }
 
 // getHypixelBody retries once on a transport error. The transport drops a connection that failed, so the retry
