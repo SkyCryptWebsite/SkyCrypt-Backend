@@ -50,17 +50,19 @@ func TestMiddlewareReplacesWrittenError(t *testing.T) {
 	}
 }
 
-// Only the frontend's embeds, and bots, may be answered with old data.
+// Only what the frontend puts in a page's HTML, and bots, may be answered with old data.
 func TestStoredMaxAgePerRequest(t *testing.T) {
 	t.Setenv("SERVER_API_TOKEN", "token")
 	for _, test := range []struct {
-		path, bot string
-		want      time.Duration
+		path, bot, acceptStored string
+		want                    time.Duration
 	}{
-		{"/api/embed/x", "", embedStoredMaxAge},
-		{"/api/embed/x", "true", embedStoredMaxAge},
-		{"/api/stats/x", "", 0},
-		{"/api/stats/x", "true", botStoredMaxAge},
+		{"/api/embed/x", "", "", pageStoredMaxAge},
+		{"/api/embed/x", "true", "", pageStoredMaxAge},
+		{"/api/stats/x", "", "", 0},
+		{"/api/stats/x", "true", "", botStoredMaxAge},
+		{"/api/stats/x", "", "true", pageStoredMaxAge},
+		{"/api/stats/x", "true", "true", pageStoredMaxAge},
 	} {
 		app := fiber.New()
 		humaAPI := humafiber.New(app, huma.DefaultConfig("test", "1"))
@@ -73,11 +75,12 @@ func TestStoredMaxAgePerRequest(t *testing.T) {
 		request := httptest.NewRequest("GET", test.path, nil)
 		request.Header.Set("X-API-Token", "token")
 		request.Header.Set("X-Known-Bot", test.bot)
+		request.Header.Set("X-Accept-Stored", test.acceptStored)
 		if _, err := app.Test(request); err != nil {
 			t.Fatal(err)
 		}
 		if got != test.want {
-			t.Errorf("%s with X-Known-Bot %q accepts data %s old, want %s", test.path, test.bot, got, test.want)
+			t.Errorf("%s with X-Known-Bot %q and X-Accept-Stored %q accepts data %s old, want %s", test.path, test.bot, test.acceptStored, got, test.want)
 		}
 	}
 }

@@ -165,6 +165,15 @@ func jsonBody(ctx context.Context, cacheKey responseCacheHandle, built *builtRes
 	return out
 }
 
+// cachedTag marks the log line of a response built from stored data instead of a fresh Hypixel request: the caller
+// accepts it (X-Accept-Stored, embeds, bots), or Hypixel couldn't be reached.
+func cachedTag(ctx context.Context) string {
+	if api.StaleFetchedAt(ctx).IsZero() {
+		return ""
+	}
+	return " [CACHED]"
+}
+
 var responseGroup singleflight.Group
 
 // A build parses a multi-MB profile and decodes its inventories, allocating tens of MB. Prefork children run on one

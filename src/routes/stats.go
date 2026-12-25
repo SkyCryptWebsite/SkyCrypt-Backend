@@ -116,7 +116,7 @@ func statsResponse(reqCtx context.Context, uuid string, profileId string) (*json
 		return nil, buildFailure(err)
 	}
 
-	utility.LogVerbose("Returning /api/stats/%s in %s", uuid, time.Since(timeNow))
+	utility.LogVerbose("Returning /api/stats/%s in %s%s", uuid, time.Since(timeNow), cachedTag(reqCtx))
 	return jsonBody(reqCtx, cacheKey, body), nil
 }
 

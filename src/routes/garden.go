@@ -54,7 +54,7 @@ func gardenResponse(reqCtx context.Context, uuid string, profileId string) (*jso
 		return nil, buildFailure(err)
 	}
 
-	utility.LogVerbose("Returning /api/garden/%s in %s", profileId, time.Since(timeNow))
+	utility.LogVerbose("Returning /api/garden/%s in %s%s", profileId, time.Since(timeNow), cachedTag(reqCtx))
 
 	return jsonBody(reqCtx, cacheKey, body), nil
 }

@@ -62,7 +62,7 @@ func inventoryResponse(reqCtx context.Context, uuid string, profileId string, en
 		return nil, buildFailure(err)
 	}
 
-	utility.LogVerbose("Returning /api/inventory/%s/%s in %s pid=%d", uuid, profileId, time.Since(timeNow), os.Getpid())
+	utility.LogVerbose("Returning /api/inventory/%s/%s in %s pid=%d%s", uuid, profileId, time.Since(timeNow), os.Getpid(), cachedTag(reqCtx))
 	return jsonBody(reqCtx, cacheKey, body), nil
 }
 

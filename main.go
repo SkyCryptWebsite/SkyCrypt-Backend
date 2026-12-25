@@ -63,7 +63,7 @@ func main() {
 		// ========== END FORENSIC LOGGING INIT ==========
 	}
 
-	err = src.SetupApplication()
+	err = src.SetupApplication(preforkEnabled())
 	if err != nil {
 		if utility.IsForensicsEnabled() {
 			// Not PrintFatal: that exits at once, before the deferred flushes. The panic below ends the process.

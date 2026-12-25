@@ -77,7 +77,7 @@ func combinedResponse(reqCtx context.Context, uuid string, profileId string, ena
 		return nil, buildFailure(err)
 	}
 
-	utility.LogVerbose("Returning /api/combined/%s in %s pid=%d", uuid, time.Since(timeNow), os.Getpid())
+	utility.LogVerbose("Returning /api/combined/%s in %s pid=%d%s", uuid, time.Since(timeNow), os.Getpid(), cachedTag(reqCtx))
 	return jsonBody(reqCtx, cacheKey, body), nil
 }
 

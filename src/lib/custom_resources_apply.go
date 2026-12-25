@@ -438,8 +438,8 @@ func indexResourcePackDirectory(packDir string, models map[string]struct{}) erro
 			return err
 		}
 		normalized := strings.ToLower(filepath.ToSlash(relative))
-		if strings.HasPrefix(normalized, "assets/") && strings.Contains(normalized, "/models/") && strings.HasSuffix(normalized, ".json") {
-			models[normalized] = struct{}{}
+		if modelPath := packModelPath(normalized); modelPath != "" {
+			models[modelPath] = struct{}{}
 		}
 		return nil
 	})
@@ -460,7 +460,7 @@ func indexResourcePackArchives(packDir string, models map[string]struct{}) error
 		}
 		for _, archiveFile := range archive.File {
 			archivePath := strings.ToLower(filepath.ToSlash(archiveFile.Name))
-			if modelPath := archiveModelPath(archivePath); modelPath != "" {
+			if modelPath := packModelPath(archivePath); modelPath != "" {
 				models[modelPath] = struct{}{}
 			}
 			if archivePath != "pack.cats" {
@@ -484,14 +484,14 @@ func indexResourcePackArchives(packDir string, models map[string]struct{}) error
 	return nil
 }
 
-// archiveModelPath returns the model a file in a pack's zip provides, or "" for other files. Packs may keep files in
+// packModelPath returns the model a file in a pack provides, or "" for other files. Packs may keep files in
 // overlay directories (legacy/assets/...), and an item definition alone is enough: it can point at a vanilla model.
-func archiveModelPath(archivePath string) string {
-	index := strings.Index(archivePath, "assets/")
-	if index < 0 || (index > 0 && archivePath[index-1] != '/') || !strings.HasSuffix(archivePath, ".json") {
+func packModelPath(packPath string) string {
+	index := strings.Index(packPath, "assets/")
+	if index < 0 || (index > 0 && packPath[index-1] != '/') || !strings.HasSuffix(packPath, ".json") {
 		return ""
 	}
-	parts := strings.SplitN(archivePath[index:], "/", 4)
+	parts := strings.SplitN(packPath[index:], "/", 4)
 	if len(parts) != 4 || (parts[2] != "models" && parts[2] != "items") {
 		return ""
 	}
@@ -885,10 +885,10 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 	}
 	itemMap := map[string]any(nil)
 	var renderErr error
+	renderPackIDs := rendererPackIDsForInput(input, textureCtx.EnabledPackIDs)
 	{
 		itemMap = itemTextureInputRenderMap(input)
 		renderStart := time.Now()
-		renderPackIDs := rendererPackIDsForInput(input, textureCtx.EnabledPackIDs)
 		customTexture, err := renderer.RenderItemNBTWithPackIDs(itemMap, packIDsForRenderer(renderPackIDs))
 		renderDuration := time.Since(renderStart)
 		if stats != nil {
@@ -923,12 +923,11 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 					stats.RenderAttempts++
 					stats.RenderDuration += renderDuration
 				}
-				if err != nil {
-					if stats != nil {
-						stats.RenderErrors++
-					}
-					renderErr = err
+				if err != nil && stats != nil {
+					stats.RenderErrors++
 				}
+				// The plain item rendering is enough: that the packs have nothing for the SkyBlock item is normal.
+				renderErr = err
 				if customTexture != nil && customTexture.Path != "" && texturePackEnabled(customTexture.TexturePackID, textureCtx.EnabledPackSet) {
 					outputTexture := AppliedItemTexture{
 						Texture:     publicCacheTextureURL(customTexture.Path),
@@ -944,7 +943,8 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 			}
 		}
 	}
-	if renderErr != nil {
+	// Without a pack that has the item's model there is nothing to render, and the item gets its fallback.
+	if renderErr != nil && len(renderPackIDs) > 0 {
 		fmt.Printf("[CUSTOM_RESOURCES] RenderItemNBT failed id=%q skyblock_id=%q error=%v\n", id, input.SkyBlockID, renderErr)
 	}
 	return AppliedItemTexture{}, "", false

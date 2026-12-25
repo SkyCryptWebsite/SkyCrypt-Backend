@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -57,6 +58,11 @@ const (
 	// shutdownTimeout bounds the last flush, so a dead collector can't hold up a deploy.
 	shutdownTimeout = 3 * time.Second
 	errorLogEvery   = time.Minute
+
+	// idleConnTimeout closes an unused connection before the collector does, which is after a minute by default.
+	// The exporters keep theirs for 90s, so the metrics, sent once a minute, often went out on a connection the
+	// collector was just closing. That fails with "broken pipe" and isn't retried.
+	idleConnTimeout = 30 * time.Second
 )
 
 type pipeline struct {
@@ -158,11 +164,12 @@ func newPipeline(ctx context.Context, endpoint, apiKey string) (*pipeline, error
 		// HyperDX takes its ingestion key as is, without "Bearer".
 		headers["authorization"] = apiKey
 	}
+	client := newExportClient()
 	logExporter, err := otlploghttp.New(ctx,
 		otlploghttp.WithEndpointURL(endpoint+"/v1/logs"),
 		otlploghttp.WithHeaders(headers),
 		otlploghttp.WithCompression(otlploghttp.GzipCompression),
-		otlploghttp.WithTimeout(exportTimeout),
+		otlploghttp.WithHTTPClient(client),
 	)
 	if err != nil {
 		return nil, err
@@ -171,7 +178,7 @@ func newPipeline(ctx context.Context, endpoint, apiKey string) (*pipeline, error
 		otlptracehttp.WithEndpointURL(endpoint+"/v1/traces"),
 		otlptracehttp.WithHeaders(headers),
 		otlptracehttp.WithCompression(otlptracehttp.GzipCompression),
-		otlptracehttp.WithTimeout(exportTimeout),
+		otlptracehttp.WithHTTPClient(client),
 	)
 	if err != nil {
 		return nil, err
@@ -180,7 +187,7 @@ func newPipeline(ctx context.Context, endpoint, apiKey string) (*pipeline, error
 		otlpmetrichttp.WithEndpointURL(endpoint+"/v1/metrics"),
 		otlpmetrichttp.WithHeaders(headers),
 		otlpmetrichttp.WithCompression(otlpmetrichttp.GzipCompression),
-		otlpmetrichttp.WithTimeout(exportTimeout),
+		otlpmetrichttp.WithHTTPClient(client),
 	)
 	if err != nil {
 		return nil, err
@@ -229,6 +236,19 @@ func newPipeline(ctx context.Context, endpoint, apiKey string) (*pipeline, error
 		return nil, err
 	}
 	return p, nil
+}
+
+// newExportClient is the HTTP client of all exporters. It replaces their own, so it also sets their timeout.
+func newExportClient() *http.Client {
+	return &http.Client{
+		Timeout: exportTimeout,
+		Transport: &http.Transport{
+			Proxy:               http.ProxyFromEnvironment,
+			ForceAttemptHTTP2:   true,
+			IdleConnTimeout:     idleConnTimeout,
+			TLSHandshakeTimeout: exportTimeout,
+		},
+	}
 }
 
 // newResource names the release the way the frontend's logger does, so one filter in ClickStack covers both.

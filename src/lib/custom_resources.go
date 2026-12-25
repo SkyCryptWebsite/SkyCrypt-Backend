@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -59,9 +61,13 @@ var renderedTextureIndexLazyReloadInterval = 2 * time.Minute
 var loadRenderedTextureIndexForRefresh = refreshRenderedTextureIndex
 
 const (
-	renderedResourcePackManifestSchemaVersion  = 1
+	renderedResourcePackManifestSchemaVersion  = 2
 	renderedResourcePackManifestRendererModule = "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer@v0.3.4|custom-model-pack-filter-v3"
 	renderedResourcePackManifestFileName       = "resourcepacks-manifest.json"
+
+	vanillaPackID = "vanilla"
+	// skyBlockRenderPrefix starts the file name of every render made for a SkyBlock item ID.
+	skyBlockRenderPrefix = "skyblock="
 )
 
 type customResourceRendererSettings struct {
@@ -149,15 +155,14 @@ type resourcePackMeta struct {
 }
 
 type renderedResourcePackManifest struct {
-	SchemaVersion      int                         `json:"schemaVersion"`
-	GeneratedAtUnix    int64                       `json:"generatedAtUnix"`
-	RendererModule     string                      `json:"rendererModule"`
-	ResourcePackHash   string                      `json:"resourcePackHash"`
-	ItemIDHash         string                      `json:"itemIdHash"`
-	ItemIDCount        int                         `json:"itemIdCount"`
-	RenderedIndexCount int                         `json:"renderedIndexCount"`
-	PackOrder          []string                    `json:"packOrder"`
-	Packs              []renderedResourcePackEntry `json:"packs"`
+	SchemaVersion   int                         `json:"schemaVersion"`
+	GeneratedAtUnix int64                       `json:"generatedAtUnix"`
+	RendererModule  string                      `json:"rendererModule"`
+	ItemIDHash      string                      `json:"itemIdHash"`
+	ItemIDCount     int                         `json:"itemIdCount"`
+	Packs           []renderedResourcePackEntry `json:"packs"`
+	// ReplacedFiles are renders the last pre-render replaced while the server was running; the next start deletes them.
+	ReplacedFiles []string `json:"replacedFiles,omitempty"`
 }
 
 type renderedResourcePackEntry struct {
@@ -167,16 +172,8 @@ type renderedResourcePackEntry struct {
 	MetaHash    string `json:"metaHash,omitempty"`
 	ArchiveHash string `json:"archiveHash,omitempty"`
 	ArchiveName string `json:"archiveName,omitempty"`
-}
-
-type renderedResourcePackFingerprintEntry struct {
-	ID          string `json:"id"`
-	Name        string `json:"name,omitempty"`
-	Version     string `json:"version,omitempty"`
-	Priority    int    `json:"priority,omitempty"`
-	MetaHash    string `json:"metaHash,omitempty"`
-	ArchiveHash string `json:"archiveHash,omitempty"`
-	ArchiveName string `json:"archiveName,omitempty"`
+	// RenderedCount is the number of SkyBlock items the pre-render wrote for this pack.
+	RenderedCount int `json:"renderedCount,omitempty"`
 }
 
 type skyBlockTextureWarmResult struct {
@@ -270,14 +267,17 @@ func PrepareCustomResourceCache() error {
 	return nil
 }
 
-func StartCustomResources() error {
+// StartCustomResources starts the renderer and pre-renders the resource packs that changed since the last start. With
+// background it returns before the pre-render is done, and the server uses the earlier renders and live renders until
+// then. That needs a single process: prefork children don't learn when the main process has replaced a render.
+func StartCustomResources(background bool) error {
 	customResourcesOnce.Do(func() {
-		customResourcesErr = startCustomResources()
+		customResourcesErr = startCustomResources(background)
 	})
 	return customResourcesErr
 }
 
-func startCustomResources() error {
+func startCustomResources(background bool) error {
 	timeNow := time.Now()
 	config, err := resolveCustomResourceRendererConfig()
 	if err != nil {
@@ -306,6 +306,17 @@ func startCustomResources() error {
 	}
 	renderedDirExists := renderedDirErr == nil
 
+	// Render textures only on main thread; generated files are shared in cache/rendered.
+	var preRender *skyBlockPreRender
+	if !isPreforkChildProcess() {
+		var err error
+		if preRender, err = prepareSkyBlockPreRender(config, preRenderSkyBlockItemIDs()); err != nil {
+			return err
+		}
+	} else if !renderedDirExists {
+		fmt.Printf("[CUSTOM_RESOURCES] cache/rendered is missing; child process will serve fallbacks until the main process warms textures\n")
+	}
+
 	timeNowv2 := time.Now()
 	loaded, err := reloadRenderedTextureIndex(cacheDir)
 	if err != nil {
@@ -313,65 +324,175 @@ func startCustomResources() error {
 	}
 	logCustomResourceRoutine("[CUSTOM_RESOURCES] Loaded %s cached textures from %s in %s", utility.AddCommas(loaded), renderedDir, time.Since(timeNowv2))
 
-	// Render textures only on main thread; generated files are shared in cache/rendered.
-	if !isPreforkChildProcess() {
-		itemIDs := preRenderSkyBlockItemIDs()
-		manifest, err := buildRenderedResourcePackManifest(resourcePacksPath, itemIDs, loaded, time.Now())
-		if err != nil {
-			return fmt.Errorf("[CUSTOM_RESOURCES] Failed to build resource pack pre-render manifest: %v", err)
+	if preRender != nil {
+		if background {
+			go func() {
+				if err := preRender.run(true); err != nil {
+					fmt.Printf("%v\n", err)
+				}
+			}()
+		} else if err := preRender.run(false); err != nil {
+			return err
 		}
-
-		savedManifest, manifestErr := readRenderedResourcePackManifest(cacheDir)
-		shouldSkip := false
-		reason := ""
-		if forceSkyBlockPreRender() {
-			reason = "forced by SKYCRYPT_FORCE_RESOURCEPACK_PRERENDER"
-		} else if manifestErr != nil {
-			reason = fmt.Sprintf("manifest cannot be read: %v", manifestErr)
-		} else {
-			shouldSkip, reason = shouldSkipSkyBlockPreRender(manifest, savedManifest, loaded)
-		}
-
-		if shouldSkip {
-			fmt.Printf("[CUSTOM_RESOURCES] Skipping SkyBlock pre-render; resource pack manifest is current (%s)\n", reason)
-		} else {
-			fmt.Printf("[CUSTOM_RESOURCES] SkyBlock pre-render required; %s\n", reason)
-			warmResult, err := warmConfiguredSkyBlockTexturesWithResult(context.Background(), cacheDir, resourcePacksPath, assetsPath, itemIDs, mr.PreRenderOptions{
-				ProgressWriter: os.Stdout,
-				ShowProgress:   true,
-				Overwrite:      true,
-			})
-			if err != nil {
-				return err
-			}
-
-			removed, err := cleanupStaleRenderedPackFiles(renderedDir, defaultResourcePackIDs(), warmResult.OutputPaths)
-			if err != nil {
-				return fmt.Errorf("[CUSTOM_RESOURCES] Failed to clean stale rendered textures: %v", err)
-			}
-			if removed > 0 {
-				fmt.Printf("[CUSTOM_RESOURCES] Removed %s stale rendered textures after resource pack warm\n", utility.AddCommas(removed))
-			}
-
-			reloaded, err := reloadRenderedTextureIndex(cacheDir)
-			if err != nil {
-				return fmt.Errorf("[CUSTOM_RESOURCES] Failed to reload rendered texture index after warm: %v", err)
-			}
-			manifest.RenderedIndexCount = reloaded
-			manifest.GeneratedAtUnix = time.Now().Unix()
-			if err := writeRenderedResourcePackManifest(cacheDir, manifest); err != nil {
-				return fmt.Errorf("[CUSTOM_RESOURCES] Failed to write resource pack pre-render manifest: %v", err)
-			}
-			loaded = reloaded
-			fmt.Printf("[CUSTOM_RESOURCES] Wrote resource pack pre-render manifest with %s indexed textures\n", utility.AddCommas(loaded))
-		}
-	} else if !renderedDirExists && os.IsNotExist(renderedDirErr) {
-		fmt.Printf("[CUSTOM_RESOURCES] cache/rendered is missing; child process will serve fallbacks until the main process warms textures\n")
 	}
 
 	logCustomResourceRoutine("[CUSTOM_RESOURCES] SkyCrypt renderer initialized successfully with %s textures in %s", utility.AddCommas(itemTextureCacheLen()), time.Since(timeNow))
 
 	return nil
+}
+
+// skyBlockPreRender is one pre-render of the packs whose renders are missing or out of date.
+type skyBlockPreRender struct {
+	config   customResourceRendererSettings
+	manifest renderedResourcePackManifest
+	packIDs  []string
+	itemIDs  []string
+	// earlierFiles are the renders of packIDs from before this pre-render.
+	earlierFiles []string
+}
+
+// prepareSkyBlockPreRender compares cache/rendered with the resource packs and returns the pre-render that is needed, or
+// nil. It also deletes what must not be served any more, so it has to run before the server listens.
+func prepareSkyBlockPreRender(config customResourceRendererSettings, itemIDs []string) (*skyBlockPreRender, error) {
+	renderedDir := filepath.Join(config.CacheDir, "rendered")
+	manifest, err := buildRenderedResourcePackManifest(config.ResourcePacksPath, itemIDs)
+	if err != nil {
+		return nil, fmt.Errorf("[CUSTOM_RESOURCES] Failed to build resource pack pre-render manifest: %v", err)
+	}
+
+	saved, manifestErr := readRenderedResourcePackManifest(config.CacheDir)
+	if saved != nil {
+		if _, err := removeRenderedFiles(renderedDir, saved.ReplacedFiles); err != nil {
+			return nil, fmt.Errorf("[CUSTOM_RESOURCES] Failed to clean replaced rendered textures: %v", err)
+		}
+	}
+	names, err := readRenderedTextureNames(renderedDir)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("[CUSTOM_RESOURCES] Failed to read cache directory: %v", err)
+	}
+	renderedCounts := renderedSkyBlockCounts(names)
+
+	packIDs, reason := packsToPreRender(manifest, saved, renderedCounts)
+	if forceSkyBlockPreRender() {
+		packIDs, reason = defaultResourcePackIDs(), "forced by SKYCRYPT_FORCE_RESOURCEPACK_PRERENDER"
+	} else if manifestErr != nil {
+		reason = fmt.Sprintf("manifest cannot be read: %v", manifestErr)
+	}
+	if len(packIDs) == 0 {
+		fmt.Printf("[CUSTOM_RESOURCES] Skipping SkyBlock pre-render; resource pack manifest is current (%s)\n", reason)
+		return nil, nil
+	}
+	fmt.Printf("[CUSTOM_RESOURCES] SkyBlock pre-render required for %s; %s\n", strings.Join(packIDs, ", "), reason)
+
+	// The pre-render doesn't write renders that aren't for a SkyBlock ID, and the renderer reuses the ones it finds, so
+	// they go now and are rendered again on demand.
+	preRender := &skyBlockPreRender{config: config, manifest: manifest, packIDs: packIDs, itemIDs: itemIDs}
+	var otherFiles []string
+	for _, name := range renderedPackFiles(names, packIDs) {
+		if strings.HasPrefix(name, skyBlockRenderPrefix) {
+			preRender.earlierFiles = append(preRender.earlierFiles, name)
+		} else {
+			otherFiles = append(otherFiles, name)
+		}
+	}
+	if _, err := removeRenderedFiles(renderedDir, otherFiles); err != nil {
+		return nil, fmt.Errorf("[CUSTOM_RESOURCES] Failed to clean stale rendered textures: %v", err)
+	}
+
+	for i, pack := range preRender.manifest.Packs {
+		if saved != nil && !slices.Contains(packIDs, pack.ID) {
+			for _, savedPack := range saved.Packs {
+				if savedPack.ID == pack.ID {
+					preRender.manifest.Packs[i].RenderedCount = savedPack.RenderedCount
+				}
+			}
+		}
+	}
+	setPacksAwaitingRenders(packsWithoutRenders(packIDs, saved, renderedCounts))
+	return preRender, nil
+}
+
+// run renders the packs, then switches the index to the new renders and records them in the manifest. In the background
+// the replaced files stay until the next start, because pages and caches still point at them.
+func (p *skyBlockPreRender) run(background bool) error {
+	options := mr.PreRenderOptions{Overwrite: true}
+	if !background {
+		options.ProgressWriter = os.Stdout
+		options.ShowProgress = true
+	}
+	timeNow := time.Now()
+	warmResult, err := warmConfiguredSkyBlockTexturesWithResult(context.Background(), p.config.CacheDir, p.config.ResourcePacksPath, p.config.AssetsPath, p.packIDs, p.itemIDs, options)
+	if err != nil {
+		return err
+	}
+
+	renderedNames := make([]string, 0, len(warmResult.OutputPaths))
+	for path := range warmResult.OutputPaths {
+		renderedNames = append(renderedNames, filepath.Base(path))
+	}
+	renderedDir := filepath.Join(p.config.CacheDir, "rendered")
+	replaced := slices.DeleteFunc(slices.Clone(p.earlierFiles), func(name string) bool {
+		_, kept := warmResult.OutputPaths[renderedOutputPathKey(filepath.Join(renderedDir, name))]
+		return kept
+	})
+	if background {
+		setReplacedRenders(replaced)
+		p.manifest.ReplacedFiles = replaced
+	} else if _, err := removeRenderedFiles(renderedDir, replaced); err != nil {
+		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to clean stale rendered textures: %v", err)
+	}
+
+	loaded, err := reloadRenderedTextureIndex(p.config.CacheDir)
+	if err != nil {
+		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to reload rendered texture index after warm: %v", err)
+	}
+	renderedCounts := renderedSkyBlockCounts(renderedNames)
+	for i, pack := range p.manifest.Packs {
+		if slices.Contains(p.packIDs, pack.ID) {
+			p.manifest.Packs[i].RenderedCount = renderedCounts[canonicalPackAlias(pack.ID)]
+		}
+	}
+	p.manifest.GeneratedAtUnix = time.Now().Unix()
+	if err := writeRenderedResourcePackManifest(p.config.CacheDir, p.manifest); err != nil {
+		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to write resource pack pre-render manifest: %v", err)
+	}
+	fmt.Printf("[CUSTOM_RESOURCES] Pre-rendered %s in %s; replaced %s renders, %s textures indexed\n", strings.Join(p.packIDs, ", "), time.Since(timeNow), utility.AddCommas(len(replaced)), utility.AddCommas(loaded))
+	return nil
+}
+
+// packsAwaitingRenders holds the canonical IDs of packs being pre-rendered that have no earlier renders to serve.
+var packsAwaitingRenders atomic.Pointer[map[string]struct{}]
+
+func setPacksAwaitingRenders(packIDs []string) {
+	if len(packIDs) == 0 {
+		packsAwaitingRenders.Store(nil)
+		return
+	}
+	awaiting := make(map[string]struct{}, len(packIDs))
+	for _, packID := range packIDs {
+		awaiting[canonicalPackAlias(packID)] = struct{}{}
+	}
+	packsAwaitingRenders.Store(&awaiting)
+}
+
+func packAwaitsRenders(packID string) bool {
+	awaiting := packsAwaitingRenders.Load()
+	if awaiting == nil {
+		return false
+	}
+	_, ok := (*awaiting)[canonicalPackAlias(packID)]
+	return ok
+}
+
+// packRendersReady records that the pre-render finished packID.
+func packRendersReady(packID string) {
+	awaiting := packsAwaitingRenders.Load()
+	if awaiting == nil {
+		return
+	}
+	left := maps.Clone(*awaiting)
+	delete(left, canonicalPackAlias(packID))
+	packsAwaitingRenders.Store(&left)
 }
 
 func normalizeResourcePackJSON(resourcePacksPath string) error {
@@ -471,10 +592,10 @@ func ensureCustomResourceRenderer() error {
 	return nil
 }
 
-func warmConfiguredSkyBlockTexturesWithResult(ctx context.Context, cacheDir string, resourcePacksPath string, assetsPath string, itemIDs []string, options mr.PreRenderOptions) (skyBlockTextureWarmResult, error) {
+func warmConfiguredSkyBlockTexturesWithResult(ctx context.Context, cacheDir string, resourcePacksPath string, assetsPath string, packIDs []string, itemIDs []string, options mr.PreRenderOptions) (skyBlockTextureWarmResult, error) {
 	result := skyBlockTextureWarmResult{OutputPaths: map[string]struct{}{}}
-	for _, packID := range defaultResourcePackIDs() {
-		renderer := customResourceRenderer
+	for _, packID := range packIDs {
+		renderer := currentCustomResourceRenderer()
 		if len(rendererPackIDs(renderer)) != 1 || rendererPackIDs(renderer)[0] != packID {
 			var err error
 			renderer, err = newRendererForPackIDs(cacheDir, resourcePacksPath, assetsPath, []string{packID}, false)
@@ -490,6 +611,7 @@ func warmConfiguredSkyBlockTexturesWithResult(ctx context.Context, cacheDir stri
 		for path := range packResult.OutputPaths {
 			result.OutputPaths[path] = struct{}{}
 		}
+		packRendersReady(packID)
 	}
 	return result, nil
 }
@@ -511,13 +633,8 @@ func warmMissingSkyBlockTexturesWithRendererResult(ctx context.Context, renderer
 	missing := skyBlockItemIDsToPreRender(itemIDs, indexPackID, options.Overwrite)
 
 	if options.Workers <= 0 {
-		options.Workers = runtime.GOMAXPROCS(0)
-		if options.Workers > 4 {
-			options.Workers = 4
-		}
-		if options.Workers < 1 {
-			options.Workers = 1
-		}
+		// Half the cores: requests are served at the same time.
+		options.Workers = max(runtime.GOMAXPROCS(0)/2, 1)
 	}
 
 	timeNow := time.Now()
@@ -548,18 +665,30 @@ func warmMissingSkyBlockTexturesWithRendererResult(ctx context.Context, renderer
 	if err != nil {
 		return result, err
 	}
-	for _, path := range byModel {
+	succeeded, skipped, failed := output.Succeeded, output.Skipped, output.Failed
+	for _, item := range output.Entries {
+		path, ok := byModel[item.InputID]
+		if !ok {
+			continue
+		}
 		result.OutputPaths[renderedOutputPathKey(path)] = struct{}{}
+		noteRenderedTexture(AppliedItemTexture{Texture: publicCacheTextureURL(path)})
+		succeeded++
+		if item.Error != "" {
+			failed--
+		} else {
+			skipped--
+		}
 	}
 
-	fmt.Printf("[CUSTOM_RESOURCES] Pre-rendered %d SkyBlock items for packs %s, skipped %d, failed %d in %s\n", output.Succeeded+len(byModel), packSignature, output.Skipped, output.Failed-len(byModel), time.Since(timeNow))
+	fmt.Printf("[CUSTOM_RESOURCES] Pre-rendered %d SkyBlock items for packs %s, skipped %d, failed %d in %s\n", succeeded, packSignature, skipped, failed, time.Since(timeNow))
 	return result, nil
 }
 
 // preRenderByItemModel renders the items a pack only knows by their item model, such as DIVAN_DRILL whose model is
-// called divans_drill, and returns the files it wrote. Without them the lookup by SkyBlock ID would answer with a pack
-// further down the list.
-func preRenderByItemModel(ctx context.Context, renderer *mr.Renderer, packIDs []string, entries []mr.PreRenderedItem, workers int) ([]string, error) {
+// called divans_drill, and returns the files it wrote by SkyBlock ID. Without them the lookup by SkyBlock ID would
+// answer with a pack further down the list.
+func preRenderByItemModel(ctx context.Context, renderer *mr.Renderer, packIDs []string, entries []mr.PreRenderedItem, workers int) (map[string]string, error) {
 	inputs := itemModelInputsToPreRender(entries, packIDs, constants.ItemsSnapshot())
 	paths := make([]string, len(inputs))
 
@@ -581,7 +710,14 @@ func preRenderByItemModel(ctx context.Context, renderer *mr.Renderer, packIDs []
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(paths, func(path string) bool { return strings.TrimSpace(path) == "" }), nil
+
+	pathsByID := make(map[string]string, len(inputs))
+	for i, path := range paths {
+		if strings.TrimSpace(path) != "" {
+			pathsByID[inputs[i].SkyBlockID] = path
+		}
+	}
+	return pathsByID, nil
 }
 
 func itemModelInputsToPreRender(entries []mr.PreRenderedItem, packIDs []string, items map[string]models.ProcessedHypixelItem) []ItemTextureInput {

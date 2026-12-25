@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path"
+	"path/filepath"
 	"time"
 
 	"skycrypt/src/db"
@@ -80,9 +83,11 @@ func queuedRuntimeRender(input ItemTextureInput, textureCtx TextureApplyContext)
 	defer cancel()
 	if raw, err := client.Get(ctx, renderResultPrefix+key).Bytes(); err == nil {
 		var result renderResult
-		if json.Unmarshal(raw, &result) == nil {
+		if json.Unmarshal(raw, &result) == nil && (!result.OK || renderedFileExists(result.Texture)) {
 			return result.Texture, result.Reason, result.OK
 		}
+		// The master skips a job that has a result.
+		_ = client.Del(ctx, renderResultPrefix+key).Err()
 	}
 
 	// Queue it once, whatever the number of requests that miss it meanwhile.
@@ -95,6 +100,17 @@ func queuedRuntimeRender(input ItemTextureInput, textureCtx TextureApplyContext)
 	}
 	_ = client.RPush(ctx, renderQueueKey, payload).Err()
 	return AppliedItemTexture{}, "", false
+}
+
+// renderedFileExists reports whether a result's file is still there: a pre-render after a pack update deletes renders,
+// while their results stay in Redis.
+func renderedFileExists(texture AppliedItemTexture) bool {
+	config, ok := currentCustomResourceRendererConfig()
+	if !ok {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(config.CacheDir, "rendered", path.Base(texture.Texture)))
+	return !os.IsNotExist(err)
 }
 
 // StartRenderWorkers renders the items prefork children queue. Master only; in a single process the queue stays

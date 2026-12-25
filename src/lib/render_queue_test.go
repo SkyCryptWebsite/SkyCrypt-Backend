@@ -37,13 +37,15 @@ func TestQueuedRenderMatchesInlineRender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renderer, err := newRendererForPackIDs(
-		filepath.Join(t.TempDir(), "cache"),
-		filepath.Join(appRoot, "assets", "resourcepacks"),
-		filepath.Join(appRoot, "assets", "resourcepacks", "Vanilla", "assets", "minecraft"),
-		[]string{"HYPIXEL_PACK"},
-		false,
-	)
+	config := customResourceRendererSettings{
+		CacheDir:          filepath.Join(t.TempDir(), "cache"),
+		ResourcePacksPath: filepath.Join(appRoot, "assets", "resourcepacks"),
+		AssetsPath:        filepath.Join(appRoot, "assets", "resourcepacks", "Vanilla", "assets", "minecraft"),
+	}
+	previousConfig, _ := currentCustomResourceRendererConfig()
+	rememberCustomResourceRendererConfig(config)
+	t.Cleanup(func() { rememberCustomResourceRendererConfig(previousConfig) })
+	renderer, err := newRendererForPackIDs(config.CacheDir, config.ResourcePacksPath, config.AssetsPath, []string{"HYPIXEL_PACK"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,5 +104,16 @@ func TestQueuedRenderMatchesInlineRender(t *testing.T) {
 	served := ApplyTextureInput(input, second)
 	if served != inline || second.Stats.RenderAttempts != 0 {
 		t.Fatalf("child served %#v (%d render attempts), want the inline render %#v", served, second.Stats.RenderAttempts, inline)
+	}
+
+	// The result outlives its file when a pack update deletes the render. The item is then queued again.
+	if err := os.Remove(filepath.Join(config.CacheDir, "rendered", filepath.Base(inline.Texture))); err != nil {
+		t.Fatal(err)
+	}
+	if lost := ApplyTextureInput(input, NewTextureApplyContext([]string{"HYPIXEL_PACK"})); lost.Texture == inline.Texture {
+		t.Fatalf("child served a deleted render: %#v", lost)
+	}
+	if length := client.LLen(ctx, renderQueueKey).Val(); length != 1 {
+		t.Fatalf("a deleted render was not queued again: %d jobs", length)
 	}
 }

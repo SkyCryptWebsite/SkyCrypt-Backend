@@ -1,7 +1,7 @@
 github.com/HugoSmits86/nativewebp v1.3.0 h1:n1egtEzSV4KwFtealr7dzdYq1wI/uj/bOQ/QcTcIyVE=
 github.com/HugoSmits86/nativewebp v1.3.0/go.mod h1:YNQuWenlVmSUUASVNhTDwf4d7FwYQGbGhklC8p72Vr8=
-github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.4 h1:NyK7KwLrqDL/6sNhiykYuRFZV9pEgliXvXcPOxdzoBY=
-github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.4/go.mod h1:Iajz9FUz3vd0K9LyxgcLmdaGwnaSbiMQi9n3MHzTLzA=
+github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.5 h1:NnisTior1fEliH0uwCwXlz5u+d72oKM4/CBFGhRPz+M=
+github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer v0.3.5/go.mod h1:Iajz9FUz3vd0K9LyxgcLmdaGwnaSbiMQi9n3MHzTLzA=
 github.com/SkyCryptWebsite/SkyCrypt-Types v0.1.28 h1:3NirML4v8hXKRgllEEDZEXaua8JK7FU9p7DBGfo+iDg=
 github.com/SkyCryptWebsite/SkyCrypt-Types v0.1.28/go.mod h1:u8E2tx0VQegMEQ/WZM4wx6D9wVWOkdum1cb1Ez9dTsk=
 github.com/SkyCryptWebsite/SkyHelper-Networth-Go v1.2.27 h1:MH/5Xr/8IGrrcKobEf8ckBCRHsSsqsMI/IIxGVyyD/0=

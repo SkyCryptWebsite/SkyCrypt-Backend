@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	notenoughupdates "skycrypt/src/NotEnoughUpdates"
@@ -86,49 +87,40 @@ func renderedResourcePackManifestPath(cacheDir string) string {
 	return filepath.Join(cacheDir, "rendered", renderedResourcePackManifestFileName)
 }
 
-func buildRenderedResourcePackManifest(resourcePacksPath string, itemIDs []string, renderedIndexCount int, generatedAt time.Time) (renderedResourcePackManifest, error) {
-	resourcePackHash, packOrder, packs, err := renderedResourcePackFingerprint(resourcePacksPath)
+func buildRenderedResourcePackManifest(resourcePacksPath string, itemIDs []string) (renderedResourcePackManifest, error) {
+	packs, err := renderedResourcePackEntries(resourcePacksPath)
 	if err != nil {
 		return renderedResourcePackManifest{}, err
 	}
 	itemIDHash, itemIDCount := resourcePackItemIDHash(itemIDs)
 
-	if generatedAt.IsZero() {
-		generatedAt = time.Now()
-	}
 	return renderedResourcePackManifest{
-		SchemaVersion:      renderedResourcePackManifestSchemaVersion,
-		GeneratedAtUnix:    generatedAt.Unix(),
-		RendererModule:     renderedResourcePackManifestRendererModule,
-		ResourcePackHash:   resourcePackHash,
-		ItemIDHash:         itemIDHash,
-		ItemIDCount:        itemIDCount,
-		RenderedIndexCount: renderedIndexCount,
-		PackOrder:          packOrder,
-		Packs:              packs,
+		SchemaVersion:  renderedResourcePackManifestSchemaVersion,
+		RendererModule: renderedResourcePackManifestRendererModule,
+		ItemIDHash:     itemIDHash,
+		ItemIDCount:    itemIDCount,
+		Packs:          packs,
 	}, nil
 }
 
-func renderedResourcePackFingerprint(resourcePacksPath string) (string, []string, []renderedResourcePackEntry, error) {
+// renderedResourcePackEntries describes the contents of every configured pack, and of vanilla.
+func renderedResourcePackEntries(resourcePacksPath string) ([]renderedResourcePackEntry, error) {
 	configs, err := loadResourcePackConfigs(resourcePacksPath)
 	if err != nil {
-		return "", nil, nil, err
+		return nil, err
 	}
 	dirsByPackID, err := resourcePackDirsByCanonicalID(resourcePacksPath)
 	if err != nil {
-		return "", nil, nil, err
+		return nil, err
 	}
 
-	packOrder := make([]string, 0, len(configs))
 	packs := make([]renderedResourcePackEntry, 0, len(configs)+1)
-	fingerprintPacks := make([]renderedResourcePackFingerprintEntry, 0, len(configs)+1)
 	for _, config := range configs {
 		id := strings.TrimSpace(config.Id)
 		if id == "" {
 			continue
 		}
 
-		packOrder = append(packOrder, id)
 		packDirName := dirsByPackID[canonicalPackAlias(id)]
 		metaHash := ""
 		archiveName := ""
@@ -137,52 +129,29 @@ func renderedResourcePackFingerprint(resourcePacksPath string) (string, []string
 			packDir := filepath.Join(resourcePacksPath, packDirName)
 			metaHash, err = optionalFileSHA256(filepath.Join(packDir, "meta.json"))
 			if err != nil {
-				return "", nil, nil, err
+				return nil, err
 			}
 			archiveName, archiveHash, err = resourcePackArchivesFingerprint(packDir)
 			if err != nil {
-				return "", nil, nil, err
+				return nil, err
 			}
 		}
 
-		entry := renderedResourcePackEntry{
+		packs = append(packs, renderedResourcePackEntry{
 			ID:          id,
 			Name:        strings.TrimSpace(config.Name),
 			Version:     strings.TrimSpace(config.Version),
 			MetaHash:    metaHash,
 			ArchiveHash: archiveHash,
 			ArchiveName: archiveName,
-		}
-		packs = append(packs, entry)
-		fingerprintPacks = append(fingerprintPacks, renderedResourcePackFingerprintEntry{
-			ID:          entry.ID,
-			Name:        entry.Name,
-			Version:     entry.Version,
-			Priority:    config.Priority,
-			MetaHash:    entry.MetaHash,
-			ArchiveHash: entry.ArchiveHash,
-			ArchiveName: entry.ArchiveName,
 		})
 	}
 
-	vanillaEntry, vanillaFingerprintEntry, err := vanillaResourcePackFingerprintEntry(resourcePacksPath)
+	vanillaEntry, err := vanillaResourcePackEntry(resourcePacksPath)
 	if err != nil {
-		return "", nil, nil, err
+		return nil, err
 	}
-	packs = append(packs, vanillaEntry)
-	fingerprintPacks = append(fingerprintPacks, vanillaFingerprintEntry)
-
-	payload := struct {
-		Packs []renderedResourcePackFingerprintEntry `json:"packs"`
-	}{
-		Packs: fingerprintPacks,
-	}
-	payloadBytes, err := json.Marshal(payload)
-	if err != nil {
-		return "", nil, nil, err
-	}
-	sum := sha256.Sum256(payloadBytes)
-	return hex.EncodeToString(sum[:]), packOrder, packs, nil
+	return append(packs, vanillaEntry), nil
 }
 
 func resourcePackDirsByCanonicalID(resourcePacksPath string) (map[string]string, error) {
@@ -218,40 +187,32 @@ func resourcePackDirsByCanonicalID(resourcePacksPath string) (map[string]string,
 	return dirs, nil
 }
 
-func vanillaResourcePackFingerprintEntry(resourcePacksPath string) (renderedResourcePackEntry, renderedResourcePackFingerprintEntry, error) {
+func vanillaResourcePackEntry(resourcePacksPath string) (renderedResourcePackEntry, error) {
 	vanillaDir := filepath.Join(resourcePacksPath, "Vanilla")
 	versionPath := filepath.Join(vanillaDir, "version.txt")
 	version := ""
 	if versionBytes, err := os.ReadFile(versionPath); err == nil {
 		version = strings.TrimSpace(string(versionBytes))
 	} else if !os.IsNotExist(err) {
-		return renderedResourcePackEntry{}, renderedResourcePackFingerprintEntry{}, err
+		return renderedResourcePackEntry{}, err
 	}
 
 	versionHash, err := optionalFileSHA256(versionPath)
 	if err != nil {
-		return renderedResourcePackEntry{}, renderedResourcePackFingerprintEntry{}, err
+		return renderedResourcePackEntry{}, err
 	}
 	archiveName, archiveHash, err := resourcePackArchivesFingerprint(vanillaDir)
 	if err != nil {
-		return renderedResourcePackEntry{}, renderedResourcePackFingerprintEntry{}, err
+		return renderedResourcePackEntry{}, err
 	}
 
-	entry := renderedResourcePackEntry{
-		ID:          "vanilla",
+	return renderedResourcePackEntry{
+		ID:          vanillaPackID,
 		Name:        "Vanilla",
 		Version:     version,
 		MetaHash:    versionHash,
 		ArchiveHash: archiveHash,
 		ArchiveName: archiveName,
-	}
-	return entry, renderedResourcePackFingerprintEntry{
-		ID:          entry.ID,
-		Name:        entry.Name,
-		Version:     entry.Version,
-		MetaHash:    entry.MetaHash,
-		ArchiveHash: entry.ArchiveHash,
-		ArchiveName: entry.ArchiveName,
 	}, nil
 }
 
@@ -362,29 +323,96 @@ func readRenderedResourcePackManifest(cacheDir string) (*renderedResourcePackMan
 	return &manifest, nil
 }
 
-func shouldSkipSkyBlockPreRender(current renderedResourcePackManifest, saved *renderedResourcePackManifest, loadedRenderedCount int) (bool, string) {
+// packsToPreRender returns the packs of current whose renders in cache/rendered are missing or out of date, and why.
+// Each pack is rendered on its own on top of vanilla, so a change to one pack leaves the others' renders valid.
+// renderedCounts is the number of SkyBlock renders on disk for each canonical pack ID.
+func packsToPreRender(current renderedResourcePackManifest, saved *renderedResourcePackManifest, renderedCounts map[string]int) ([]string, string) {
+	var allPacks []string
+	for _, pack := range current.Packs {
+		if pack.ID != vanillaPackID {
+			allPacks = append(allPacks, pack.ID)
+		}
+	}
+
 	if saved == nil {
-		return false, "manifest is missing"
+		return allPacks, "manifest is missing"
 	}
 	if saved.SchemaVersion != renderedResourcePackManifestSchemaVersion {
-		return false, fmt.Sprintf("manifest schema changed from %d to %d", saved.SchemaVersion, renderedResourcePackManifestSchemaVersion)
+		return allPacks, fmt.Sprintf("manifest schema changed from %d to %d", saved.SchemaVersion, renderedResourcePackManifestSchemaVersion)
 	}
 	if strings.TrimSpace(saved.RendererModule) != renderedResourcePackManifestRendererModule {
-		return false, "renderer manifest version changed"
+		return allPacks, "renderer manifest version changed"
 	}
-	if strings.TrimSpace(saved.ResourcePackHash) != current.ResourcePackHash {
-		return false, "resource pack fingerprint changed"
+
+	savedPacks := make(map[string]renderedResourcePackEntry, len(saved.Packs))
+	for _, pack := range saved.Packs {
+		savedPacks[pack.ID] = pack
 	}
-	if saved.RenderedIndexCount <= 0 {
-		return false, "manifest has no completed rendered textures"
+
+	var changed, reasons []string
+	for _, pack := range current.Packs {
+		savedPack, known := savedPacks[pack.ID]
+		renderedCount := savedPack.RenderedCount
+		savedPack.RenderedCount = pack.RenderedCount
+		if pack.ID == vanillaPackID {
+			if savedPack != pack {
+				return allPacks, "vanilla assets changed"
+			}
+			continue
+		}
+
+		reason := ""
+		if !known {
+			reason = "is new"
+		} else if savedPack != pack {
+			reason = "changed"
+		} else if count := renderedCounts[canonicalPackAlias(pack.ID)]; count < renderedCount {
+			reason = fmt.Sprintf("has %d rendered textures, manifest expects at least %d", count, renderedCount)
+		} else {
+			continue
+		}
+		changed = append(changed, pack.ID)
+		reasons = append(reasons, pack.ID+" "+reason)
 	}
-	if loadedRenderedCount < saved.RenderedIndexCount {
-		return false, fmt.Sprintf("rendered cache has %d indexed textures, manifest expects at least %d", loadedRenderedCount, saved.RenderedIndexCount)
+	if len(changed) > 0 {
+		return changed, strings.Join(reasons, ", ")
 	}
+
 	if strings.TrimSpace(saved.ItemIDHash) != current.ItemIDHash || saved.ItemIDCount != current.ItemIDCount {
-		return true, fmt.Sprintf("resource pack fingerprint current with %s indexed textures; SkyBlock item IDs changed and will render lazily", utility.AddCommas(loadedRenderedCount))
+		return nil, "resource packs current; SkyBlock item IDs changed and will render lazily"
 	}
-	return true, fmt.Sprintf("manifest current with %s indexed textures", utility.AddCommas(loadedRenderedCount))
+	return nil, "manifest current"
+}
+
+// packsWithoutRenders returns the packs of toRender that have no complete set of renders from an earlier version to
+// serve until the new one is ready.
+func packsWithoutRenders(toRender []string, saved *renderedResourcePackManifest, renderedCounts map[string]int) []string {
+	savedCounts := map[string]int{}
+	if saved != nil {
+		for _, pack := range saved.Packs {
+			savedCounts[pack.ID] = max(pack.RenderedCount, 1)
+		}
+	}
+
+	var without []string
+	for _, packID := range toRender {
+		savedCount, known := savedCounts[packID]
+		if !known || renderedCounts[canonicalPackAlias(packID)] < savedCount {
+			without = append(without, packID)
+		}
+	}
+	return without
+}
+
+// renderedSkyBlockCounts counts the SkyBlock renders in names for each canonical pack ID.
+func renderedSkyBlockCounts(names []string) map[string]int {
+	counts := map[string]int{}
+	for _, name := range names {
+		if strings.HasPrefix(name, skyBlockRenderPrefix) {
+			counts[canonicalPackAlias(packIDFromRenderedFilename(name))]++
+		}
+	}
+	return counts
 }
 
 func forceSkyBlockPreRender() bool {
@@ -415,46 +443,35 @@ func writeRenderedResourcePackManifest(cacheDir string, manifest renderedResourc
 	return nil
 }
 
-func cleanupStaleRenderedPackFiles(renderedDir string, packIDs []string, keepPaths map[string]struct{}) (int, error) {
-	files, err := os.ReadDir(renderedDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return 0, nil
-		}
-		return 0, err
-	}
-
-	targetPacks := map[string]struct{}{}
+// renderedPackFiles returns the names that are renders of one of packIDs.
+func renderedPackFiles(names []string, packIDs []string) []string {
+	packs := map[string]struct{}{}
 	for _, packID := range packIDs {
-		canonicalPack := canonicalPackAlias(packID)
-		if canonicalPack == "" || canonicalPack == "vanilla" {
-			continue
-		}
-		targetPacks[canonicalPack] = struct{}{}
-	}
-	if len(targetPacks) == 0 {
-		return 0, nil
+		packs[canonicalPackAlias(packID)] = struct{}{}
 	}
 
+	var files []string
+	for _, name := range names {
+		packID := packIDFromRenderedFilename(name)
+		if packID == "" {
+			continue
+		}
+		if _, ok := packs[canonicalPackAlias(packID)]; ok {
+			files = append(files, name)
+		}
+	}
+	return files
+}
+
+// removeRenderedFiles deletes renders by name and returns how many were there.
+func removeRenderedFiles(renderedDir string, names []string) (int, error) {
 	removed := 0
-	for _, file := range files {
-		if file.IsDir() || !strings.EqualFold(filepath.Ext(file.Name()), ".webp") {
+	for _, name := range names {
+		// The names can come from the manifest file.
+		if name != filepath.Base(name) || !isRenderedTextureName(name) {
 			continue
 		}
-		packID := packIDFromRenderedFilename(file.Name())
-		canonicalPack := canonicalPackAlias(packID)
-		if canonicalPack == "" || canonicalPack == "vanilla" {
-			continue
-		}
-		if _, ok := targetPacks[canonicalPack]; !ok {
-			continue
-		}
-
-		targetPath := filepath.Join(renderedDir, file.Name())
-		if _, keep := keepPaths[renderedOutputPathKey(targetPath)]; keep {
-			continue
-		}
-		if err := os.Remove(targetPath); err != nil {
+		if err := os.Remove(filepath.Join(renderedDir, name)); err != nil {
 			if os.IsNotExist(err) {
 				continue
 			}
@@ -483,20 +500,9 @@ func packIDFromRenderedFilename(fileName string) string {
 	return ""
 }
 
-func resetRenderedTextureIndex() {
-	itemTextureCacheMu.Lock()
-	itemTextureCache = make(map[string]AppliedItemTexture)
-	orderedTextureCache = make(map[string]AppliedItemTexture)
-	itemTextureCacheMu.Unlock()
-
-	renderedSkyBlockIndexMu.Lock()
-	renderedSkyBlockIndex = make(map[string]struct{})
-	renderedSkyBlockIndexMu.Unlock()
-}
-
+// reloadRenderedTextureIndex replaces the whole index in one step, so lookups never find it empty.
 func reloadRenderedTextureIndex(cacheDir string) (int, error) {
-	resetRenderedTextureIndex()
-	loaded, err := LoadRenderedTextureIndex(cacheDir)
+	loaded, err := loadRenderedTextureIndex(cacheDir, (*textureCacheBatch).replace)
 	if err != nil {
 		return 0, err
 	}
@@ -505,6 +511,10 @@ func reloadRenderedTextureIndex(cacheDir string) (int, error) {
 }
 
 func LoadRenderedTextureIndex(cacheDir string) (int, error) {
+	return loadRenderedTextureIndex(cacheDir, func(batch *textureCacheBatch) { batch.apply(true) })
+}
+
+func loadRenderedTextureIndex(cacheDir string, store func(*textureCacheBatch)) (int, error) {
 	if strings.TrimSpace(cacheDir) == "" {
 		cwd, err := os.Getwd()
 		if err != nil {
@@ -518,7 +528,7 @@ func LoadRenderedTextureIndex(cacheDir string) (int, error) {
 	renderedDir := filepath.Join(cacheDir, "rendered")
 	names, err := readRenderedTextureNames(renderedDir)
 	if err != nil {
-		batch.apply(true)
+		store(batch)
 		renderedTextureIndexSeen.Lock()
 		renderedTextureIndexSeen.names = map[string]struct{}{}
 		renderedTextureIndexSeen.Unlock()
@@ -538,7 +548,7 @@ func LoadRenderedTextureIndex(cacheDir string) (int, error) {
 		}
 	}
 
-	batch.apply(true)
+	store(batch)
 	renderedTextureIndexSeen.Lock()
 	renderedTextureIndexSeen.names = seen
 	renderedTextureIndexSeen.Unlock()
@@ -619,7 +629,7 @@ func noteRenderedTexture(texture AppliedItemTexture) {
 		return
 	}
 	fileName := texture.Texture[index+len(marker):]
-	if !isRenderedTextureName(fileName) || strings.Contains(fileName, "/") {
+	if !isRenderedTextureName(fileName) || strings.Contains(fileName, "/") || isReplacedRender(fileName) {
 		return
 	}
 
@@ -652,7 +662,28 @@ func isRenderedTextureName(name string) bool {
 	return !strings.HasPrefix(name, ".") && strings.EqualFold(filepath.Ext(name), ".webp")
 }
 
-// readRenderedTextureNames lists the finished .webp renders in renderedDir. Readdirnames skips the per-entry structs and the
+// replacedRenders holds the renders a background pre-render replaced. Pages and caches can still point at them, so they
+// stay on disk until the next start, but the index must not pick them up again.
+var replacedRenders atomic.Pointer[map[string]struct{}]
+
+func isReplacedRender(name string) bool {
+	replaced := replacedRenders.Load()
+	if replaced == nil {
+		return false
+	}
+	_, ok := (*replaced)[name]
+	return ok
+}
+
+func setReplacedRenders(names []string) {
+	replaced := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		replaced[name] = struct{}{}
+	}
+	replacedRenders.Store(&replaced)
+}
+
+// readRenderedTextureNames lists the finished .webp renders in renderedDir, without the replaced ones. Readdirnames skips the per-entry structs and the
 // sort os.ReadDir does, which add up for a directory this size.
 func readRenderedTextureNames(renderedDir string) ([]string, error) {
 	dir, err := os.Open(renderedDir)
@@ -666,7 +697,7 @@ func readRenderedTextureNames(renderedDir string) ([]string, error) {
 	}
 	out := names[:0]
 	for _, name := range names {
-		if isRenderedTextureName(name) {
+		if isRenderedTextureName(name) && !isReplacedRender(name) {
 			out = append(out, name)
 		}
 	}

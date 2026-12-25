@@ -234,6 +234,10 @@ func cachedTextureForStableKeyInMemory(stableKey string, packSignature string, e
 		if texture, ok := cachedTextureByPackVariant(packID, stableKey, enabledPacks, seenKeys); ok {
 			return texture, true
 		}
+		if packAwaitsRenders(packID) {
+			// The pack may well have this item: a miss renders it live, while going on would answer with a lower pack.
+			return AppliedItemTexture{}, false
+		}
 	}
 
 	if packSignature == defaultPackSignature() {
@@ -354,6 +358,27 @@ func (b *textureCacheBatch) apply(clearPackSignatures bool) {
 	}
 	renderedSkyBlockIndexMu.Lock()
 	maps.Copy(renderedSkyBlockIndex, b.skyblockIDs)
+	renderedSkyBlockIndexMu.Unlock()
+}
+
+// replace makes the batch the whole cache, dropping every other entry.
+func (b *textureCacheBatch) replace() {
+	textures := make(map[string]AppliedItemTexture, len(b.textures))
+	ordered := make(map[string]AppliedItemTexture)
+	for key, texture := range b.textures {
+		if strings.HasPrefix(key, orderedPackSignaturePrefix) {
+			ordered[key] = texture
+		} else {
+			textures[key] = texture
+		}
+	}
+	itemTextureCacheMu.Lock()
+	itemTextureCache = textures
+	orderedTextureCache = ordered
+	itemTextureCacheMu.Unlock()
+
+	renderedSkyBlockIndexMu.Lock()
+	renderedSkyBlockIndex = b.skyblockIDs
 	renderedSkyBlockIndexMu.Unlock()
 }
 
