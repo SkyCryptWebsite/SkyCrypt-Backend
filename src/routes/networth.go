@@ -83,7 +83,7 @@ func networthResponse(reqCtx context.Context, uuid string, profileId string) (*j
 		return nil, buildFailure(err)
 	}
 
-	utility.LogVerbose("Returning /api/networth/%s in %s", uuid, time.Since(timeNow))
+	utility.LogVerbose("Returning /api/networth/%s in %s%s", uuid, time.Since(timeNow), cachedTag(reqCtx))
 	return jsonBody(reqCtx, cacheKey, payload), nil
 }
 

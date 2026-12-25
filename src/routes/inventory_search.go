@@ -86,7 +86,7 @@ search:
 		}
 	}
 
-	utility.LogVerbose("Returning /api/inventory/search/%s/%s/%s in %s", uuid, profileId, searchParam, time.Since(timeNow))
+	utility.LogVerbose("Returning /api/inventory/search/%s/%s/%s in %s%s", uuid, profileId, searchParam, time.Since(timeNow), cachedTag(ctx))
 
 	return &bodyOutput[[]models.StrippedItem]{Body: output}, nil
 }

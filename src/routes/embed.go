@@ -99,6 +99,6 @@ func embedResponse(reqCtx context.Context, uuid string, profileId string) (*json
 		return nil, buildFailure(err)
 	}
 
-	utility.LogVerbose("Returning /api/embed/%s/%s in %s", uuid, profileId, time.Since(timeNow))
+	utility.LogVerbose("Returning /api/embed/%s/%s in %s%s", uuid, profileId, time.Since(timeNow), cachedTag(reqCtx))
 	return jsonBody(reqCtx, cacheKey, body), nil
 }
