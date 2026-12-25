@@ -73,6 +73,12 @@ func TestRendererPackIDsForHypixelModelSkipsAetherPack(t *testing.T) {
 		t.Fatalf("rendererPackIDsForInput() = %#v, want [HYPIXEL_PACK]", got)
 	}
 
+	// Drills only have an item definition, which points at models with other names.
+	drill := rendererPackIDsForInput(ItemTextureInput{ItemModel: "hypixel_skyblock:item/uncategorized/mithril_drill_sx_r226"}, []string{"AETHER_PACK", "HYPIXEL_PACK"})
+	if len(drill) != 1 || drill[0] != "HYPIXEL_PACK" {
+		t.Fatalf("drill renderer pack IDs = %#v, want [HYPIXEL_PACK]", drill)
+	}
+
 	vanilla := rendererPackIDsForInput(ItemTextureInput{ItemModel: "minecraft:item/paper"}, []string{"AETHER_PACK"})
 	if len(vanilla) != 1 || vanilla[0] != "AETHER_PACK" {
 		t.Fatalf("vanilla renderer pack IDs = %#v, want [AETHER_PACK]", vanilla)

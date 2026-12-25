@@ -8,7 +8,7 @@ import (
 	mr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer"
 )
 
-func TestArchiveModelPath(t *testing.T) {
+func TestPackModelPath(t *testing.T) {
 	const want = "assets/hypixel_skyblock/models/item/uncategorized/divans_drill.json"
 	tests := []struct {
 		name string
@@ -24,8 +24,8 @@ func TestArchiveModelPath(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := archiveModelPath(tt.path); got != tt.want {
-				t.Fatalf("archiveModelPath(%q) = %q, want %q", tt.path, got, tt.want)
+			if got := packModelPath(tt.path); got != tt.want {
+				t.Fatalf("packModelPath(%q) = %q, want %q", tt.path, got, tt.want)
 			}
 		})
 	}
