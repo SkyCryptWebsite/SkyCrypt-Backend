@@ -20,7 +20,7 @@ type RequestState struct {
 	CacheOnly bool
 	// StoredMaxAge serves the last stored copy when it is younger than this, and only asks Hypixel without one. 0
 	// always asks. Set for crawlers and link previews Cloudflare verified (X-Known-Bot), which made most cold builds,
-	// and for the frontend's embeds, which every profile page waits for: neither needs current data, and the stored
+	// and for the embeds and stats the frontend puts in a profile page's HTML: neither needs current data, and the stored
 	// copy costs no Hypixel request.
 	StoredMaxAge time.Duration
 	// DeferNames answers without the names of coop members nobody has looked up yet, instead of waiting for Mojang.
