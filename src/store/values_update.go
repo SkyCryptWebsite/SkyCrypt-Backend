@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -236,6 +237,14 @@ func updateGardenValues(ctx context.Context, profileID [16]byte, body []byte, se
 // unsoulbound totals. It is empty until the profile's museum is known: Hypixel's museum is only fetched for profiles
 // somebody opens, and adding it later would look like the player had earned it.
 func profileNetworth(ctx context.Context, profileID [16]byte, object []byte) (ranked, snapshot map[[16]byte]map[string]int64) {
+	// Workers and the backfill call this, and nothing above them recovers: one odd item would end the process, and
+	// again at every start.
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Printf("[STORE] networth of profile %s failed: %v\n%s\n", dashedUUID(profileID), r, debug.Stack())
+			ranked, snapshot = nil, nil
+		}
+	}()
 	var profile struct {
 		Members map[string]skycrypttypes.Member `json:"members"`
 		Banking *skycrypttypes.Banking          `json:"banking"`
