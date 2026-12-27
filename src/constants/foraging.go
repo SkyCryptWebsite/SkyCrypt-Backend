@@ -20,6 +20,7 @@ var HOTF_REWARDS = map[int]Reward{
 	5: {TokenOfTheMountain: 2},
 	6: {TokenOfTheMountain: 2},
 	7: {TokenOfTheMountain: 2},
+	8: {TokenOfTheMountain: 2},
 }
 
 var COTF_REWARDS = map[int]Reward{

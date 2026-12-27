@@ -74,7 +74,7 @@ var HOTM_XP = map[int]int{
 
 var HOTF_XP = map[int]int{
 	1: 0, 2: 3000, 3: 9000, 4: 25000, 5: 60000,
-	6: 100000, 7: 150000,
+	6: 100000, 7: 150000, 8: 200000,
 }
 
 var SKYBLOCK_XP = map[int]int{
