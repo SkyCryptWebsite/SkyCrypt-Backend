@@ -1,9 +1,7 @@
 package lib
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -158,9 +156,6 @@ func StartCustomResources() error {
 	config, err := resolveCustomResourceRendererConfig()
 	if err != nil {
 		return err
-	}
-	if err := normalizeResourcePackJSON(config.ResourcePacksPath); err != nil {
-		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to normalize resource-pack JSON: %v", err)
 	}
 
 	// Creating the renderer wipes an outdated cache folder, so it comes before prepareSkyBlockPreRender reads the folder.
@@ -337,38 +332,6 @@ func packRendersReady(packID string) {
 	left := maps.Clone(*awaiting)
 	delete(left, canonicalPackAlias(packID))
 	packsAwaitingRenders.Store(&left)
-}
-
-func normalizeResourcePackJSON(resourcePacksPath string) error {
-	return filepath.WalkDir(resourcePacksPath, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() || !strings.EqualFold(filepath.Ext(path), ".json") {
-			return nil
-		}
-
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		var decoded any
-		if json.Unmarshal(data, &decoded) == nil {
-			return nil
-		}
-
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		var firstValue json.RawMessage
-		if err := decoder.Decode(&firstValue); err != nil || !json.Valid(firstValue) {
-			return nil
-		}
-
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(path, append(firstValue, '\n'), info.Mode())
-	})
 }
 
 func newRendererForPackIDs(cacheDir string, resourcePacksPath string, assetsPath string, packIDs []string, preload bool) (*mr.Renderer, error) {
