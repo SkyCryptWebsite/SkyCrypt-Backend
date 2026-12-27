@@ -28,7 +28,7 @@ func getSkyBlockItems() ([]models.HypixelItem, error) {
 		}
 	}
 
-	body, fresh, err := withFallback(context.Background(), "skyblock_items", func() ([]byte, error) {
+	body, fresh, err := withFallback(context.Background(), func() ([]byte, error) {
 		return getResourceBody("https://api.hypixel.net/v2/resources/skyblock/items")
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
 		// Resources aren't tied to a request, so their age isn't reported.
@@ -90,7 +90,7 @@ func GetSkyBlockCollections() (map[string]models.HypixelCollection, error) {
 		}
 	}
 
-	body, fresh, err := withFallback(context.Background(), "skyblock_collections", func() ([]byte, error) {
+	body, fresh, err := withFallback(context.Background(), func() ([]byte, error) {
 		return getResourceBody("https://api.hypixel.net/v2/resources/skyblock/collections")
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
 		body, ok := store.LoadResource(ctx, "skyblock_collections")

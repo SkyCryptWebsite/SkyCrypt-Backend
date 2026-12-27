@@ -72,7 +72,7 @@ COPY --from=builder /app/main                    ./main
 COPY --from=builder /app/assets                  ./assets
 COPY --from=builder /app/NotEnoughUpdates-REPO   ./NotEnoughUpdates-REPO
 
-RUN mkdir -p logs cache
+RUN mkdir -p cache
 
 # ── Go Runtime Tuning ─────────────────────────────────────────────────────────
 #

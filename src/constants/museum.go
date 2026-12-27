@@ -115,7 +115,7 @@ func rebuildMuseum() {
 	}
 
 	// Walk items in ID order: map order is random per process, and it decides category order and which piece
-	// stands for an armor set, so each prefork process (and each restart) showed a different museum layout.
+	// stands for an armor set, so each restart showed a different museum layout.
 	itemIDs := make([]string, 0, len(skyblockItems))
 	for id := range skyblockItems {
 		itemIDs = append(itemIDs, id)

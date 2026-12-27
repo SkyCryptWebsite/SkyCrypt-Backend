@@ -10,13 +10,11 @@ import (
 	"os"
 	"runtime"
 	redis "skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/hypixelsync"
 	"skycrypt/src/localcache"
 	"skycrypt/src/models"
 	"skycrypt/src/security"
 	"skycrypt/src/store"
-	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"strconv"
 	"strings"
@@ -24,8 +22,6 @@ import (
 	"time"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
-	"github.com/gofiber/fiber/v3"
-	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -45,12 +41,8 @@ var (
 	parseGroup     singleflight.Group
 )
 
-// parsedCacheEntries is 4 for a prefork child, which serves one page load at a time. A process serving alone gets
-// every page load, so it keeps room for a few per core; entries expire after parsedCacheTTL either way.
+// parsedCacheEntries is room for a few page loads per core; entries expire after parsedCacheTTL either way.
 func parsedCacheEntries() int {
-	if fiber.IsChild() {
-		return 4
-	}
 	return max(4, 4*runtime.GOMAXPROCS(0))
 }
 
@@ -106,10 +98,6 @@ const (
 )
 
 func GetPlayerContext(ctx context.Context, uuid string) (*skycrypttypes.Player, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetPlayer")()
-	}
-
 	var response skycrypttypes.Player
 
 	if !utility.IsUUID(uuid) {
@@ -156,7 +144,7 @@ func fetchPlayerFresh(ctx context.Context, uuid string) (*skycrypttypes.Player, 
 	var response skycrypttypes.Player
 
 	key := fmt.Sprintf(`player:%s`, uuid)
-	body, fresh, err := withFallback(ctx, key, func() ([]byte, error) {
+	body, fresh, err := withFallback(ctx, func() ([]byte, error) {
 		return getHypixelBody(ctx, "https://api.hypixel.net/v2/player", url.Values{"uuid": {uuid}})
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
 		return store.LoadPlayer(ctx, uuid)
@@ -172,23 +160,11 @@ func fetchPlayerFresh(ctx context.Context, uuid string) (*skycrypttypes.Player, 
 	if fresh {
 		cacheFresh(ctx, key, body, playerCacheTTL)
 	}
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Info("api_response_parsed",
-			telemetry.Context(ctx),
-			zap.String("api", "GetPlayer"),
-			zap.String("uuid", uuid),
-			zap.Int("response_size_bytes", len(body)),
-		)
-	}
 
 	return &rawReponse.Player, nil
 }
 
 func GetProfilesContext(ctx context.Context, uuid string) (*models.HypixelProfilesResponse, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetProfiles")()
-	}
-
 	var response models.HypixelProfilesResponse
 	if !utility.IsUUID(uuid) {
 		respUUID, err := GetUUIDContext(ctx, uuid)
@@ -233,7 +209,7 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 	var response models.HypixelProfilesResponse
 
 	key := fmt.Sprintf(`profiles:%s`, uuid)
-	body, fresh, err := withFallback(ctx, key, func() ([]byte, error) {
+	body, fresh, err := withFallback(ctx, func() ([]byte, error) {
 		return getHypixelBody(ctx, "https://api.hypixel.net/v2/skyblock/profiles", url.Values{"uuid": {uuid}})
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
 		return store.LoadProfiles(ctx, uuid)
@@ -254,23 +230,11 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 		parsedProfiles.Set(key, &response, parsedCacheTTL)
 		cacheFreshParsed(ctx, key, body, profilesCacheTTL)
 	}
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Info("api_response_parsed",
-			telemetry.Context(ctx),
-			zap.String("api", "GetProfiles"),
-			zap.String("uuid", uuid),
-			zap.Int("response_size_bytes", len(body)),
-		)
-	}
 
 	return &response, nil
 }
 
 func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*skycrypttypes.Profile, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetProfile")()
-	}
-
 	profiles, err := GetProfilesContext(ctx, uuid)
 	if err != nil {
 		return &skycrypttypes.Profile{}, err
@@ -304,10 +268,6 @@ func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*
 }
 
 func GetMuseumContext(ctx context.Context, profileId string) (map[string]*skycrypttypes.Museum, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetMuseum")()
-	}
-
 	if museum, ok := getMuseumFromCache(ctx, profileId); ok {
 		return museum, nil
 	}
@@ -342,7 +302,7 @@ func fetchMuseumFresh(ctx context.Context, profileId string) (map[string]*skycry
 	var rawReponse models.HypixelMuseumResponse
 
 	key := fmt.Sprintf(`museum:%s`, profileId)
-	body, fresh, err := withFallback(ctx, key, func() ([]byte, error) {
+	body, fresh, err := withFallback(ctx, func() ([]byte, error) {
 		return getHypixelBody(ctx, "https://api.hypixel.net/v2/skyblock/museum", url.Values{"profile": {profileId}})
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
 		return store.LoadMuseum(ctx, profileId)
@@ -363,10 +323,6 @@ func fetchMuseumFresh(ctx context.Context, profileId string) (map[string]*skycry
 }
 
 func GetGardenContext(ctx context.Context, profileId string) (*skycrypttypes.Garden, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetGarden")()
-	}
-
 	if garden, ok := getGardenFromCache(ctx, profileId); ok {
 		return garden, nil
 	}
@@ -401,7 +357,7 @@ func fetchGardenFresh(ctx context.Context, profileId string) (*skycrypttypes.Gar
 	var rawReponse models.HypixelGardenResponse
 
 	key := fmt.Sprintf(`garden:%s`, profileId)
-	body, fresh, err := withFallback(ctx, key, func() ([]byte, error) {
+	body, fresh, err := withFallback(ctx, func() ([]byte, error) {
 		return getHypixelBody(ctx, "https://api.hypixel.net/v2/skyblock/garden", url.Values{"profile": {profileId}})
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
 		return store.LoadGarden(ctx, profileId)
@@ -431,7 +387,7 @@ func fetchGardenFresh(ctx context.Context, profileId string) (*skycrypttypes.Gar
 // withFallback fetches from upstream and, when that fails, serves the last stored copy from load. Cache-only requests
 // never reach the upstream and only get the stored copy. fresh is false for stored bodies, which callers must not
 // cache as current data. A definite "not found" from upstream is passed on, never answered with old data.
-func withFallback(ctx context.Context, key string, fetch func() ([]byte, error), load func(context.Context) ([]byte, time.Time, bool)) (body []byte, fresh bool, err error) {
+func withFallback(ctx context.Context, fetch func() ([]byte, error), load func(context.Context) ([]byte, time.Time, bool)) (body []byte, fresh bool, err error) {
 	state := requestState(ctx)
 	if state != nil && state.StoredMaxAge > 0 && !state.CacheOnly {
 		if stored, fetchedAt, ok := load(ctx); ok && time.Since(fetchedAt) < state.StoredMaxAge {
@@ -469,13 +425,6 @@ func withFallback(ctx context.Context, key string, fetch func() ([]byte, error),
 		state.stale.Store(true)
 		state.markStaleFetchedAt(fetchedAt.UnixMilli())
 	}
-	if err != nil && utility.IsForensicsEnabled() {
-		forensics.Logger.Warn("upstream_fallback_served",
-			telemetry.Context(ctx),
-			zap.String("key", key),
-			zap.Error(security.RedactError(err)),
-		)
-	}
 	return stale, false, nil
 }
 
@@ -489,13 +438,9 @@ func cacheFresh(ctx context.Context, key string, body []byte, ttl time.Duration)
 }
 
 // cacheFreshParsed is cacheFresh for a body whose parsed form is already in this process's memory. Compressing and
-// sending a profiles body takes about 6 ms, and in a process serving alone nobody needs the Redis copy until the
-// parsed one expires, so the request doesn't wait for it. Other prefork children do need it at once.
+// sending a profiles body takes about 6 ms, and nobody needs the Redis copy until the parsed one expires, so the
+// request doesn't wait for it.
 func cacheFreshParsed(ctx context.Context, key string, body []byte, ttl time.Duration) {
-	if fiber.IsChild() {
-		cacheFresh(ctx, key, body, ttl)
-		return
-	}
 	// The request may be over before this is.
 	go cacheFresh(context.WithoutCancel(ctx), key, body, ttl)
 }
@@ -503,7 +448,7 @@ func cacheFreshParsed(ctx context.Context, key string, body []byte, ttl time.Dur
 // getHypixelBody retries once on a transport error. The transport drops a connection that failed, so the retry
 // gets a working one without closing the idle connections every other upstream call shares.
 // After a 429 the API key is out of requests until Hypixel's window resets, and every request sent before then only
-// keeps it limited. Each process remembers the reset, and Redis shares it with the other prefork processes; until
+// keeps it limited. The process remembers the reset, and Redis keeps it across restarts; until
 // then requests fail at once, so callers serve stored data instead.
 const hypixelCooldownKey = "hypixel:cooldown"
 

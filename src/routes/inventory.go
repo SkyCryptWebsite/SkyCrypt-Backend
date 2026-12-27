@@ -7,7 +7,6 @@ import (
 	"os"
 	"skycrypt/src/api"
 	"skycrypt/src/constants"
-	"skycrypt/src/forensics"
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
 	statsItems "skycrypt/src/stats/items"
@@ -42,10 +41,6 @@ func registerInventory(humaAPI huma.API) {
 }
 
 func inventoryResponse(reqCtx context.Context, uuid string, profileId string, enabledPacks []string) (*jsonOutput, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("handler.Inventory")()
-	}
-
 	timeNow := time.Now()
 
 	// Members is keyed by the lowercase UUID, and the cache key is lowercased too.

@@ -66,7 +66,6 @@ const (
 )
 
 type pipeline struct {
-	core        zapcore.Core
 	logger      *zap.Logger
 	tracer      trace.Tracer
 	instruments *instruments
@@ -102,15 +101,7 @@ func Init() {
 	fmt.Printf("[TELEMETRY] on: sending logs, traces and metrics as %s %s (%s)\n", serviceName, version, channel)
 }
 
-// Core exports what is logged to it, at every level. It is nil while telemetry is off.
-func Core() zapcore.Core {
-	if p := current.Load(); p != nil {
-		return p.core
-	}
-	return nil
-}
-
-// Logger only exports: use it where the forensic logger isn't running. It does nothing while telemetry is off.
+// Logger only exports, at every level. It does nothing while telemetry is off.
 func Logger() *zap.Logger {
 	if p := current.Load(); p != nil {
 		return p.logger
@@ -221,10 +212,8 @@ func newPipeline(ctx context.Context, endpoint, apiKey string) (*pipeline, error
 		)),
 	)
 
-	core := otelzap.NewCore(scopeName, otelzap.WithLoggerProvider(logs))
 	p := &pipeline{
-		core:      core,
-		logger:    zap.New(core),
+		logger:    zap.New(otelzap.NewCore(scopeName, otelzap.WithLoggerProvider(logs))),
 		tracer:    traces.Tracer(scopeName),
 		shutdowns: []func(context.Context) error{logs.Shutdown, traces.Shutdown, metrics.Shutdown},
 	}

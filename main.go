@@ -8,7 +8,6 @@ import (
 	"runtime/debug"
 	"skycrypt/src"
 	"skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/hypixelsync"
 	"skycrypt/src/routes"
 	"skycrypt/src/security"
@@ -38,37 +37,9 @@ func main() {
 
 	configureMemoryLimit()
 
-	if utility.IsForensicsEnabled() {
-		forensics.InitLogger()
-		defer forensics.Sync()
-
-		forensics.InitErrorTracker()
-		forensics.InitCriticalPathAnalyzer()
-		forensics.InitNPlus1Detector()
-		forensics.EnableContentionProfiles()
-
-		forensics.Logger.Info("application_starting",
-			zap.String("phase", "init"),
-		)
-
-		runtimeMonitor := forensics.NewRuntimeMonitor()
-		go runtimeMonitor.Start()
-		go forensics.StartResourceMonitor()
-		go forensics.GlobalErrorTracker.StartPeriodicSummary()
-		go forensics.GlobalCPAnalyzer.StartPeriodicReport()
-		go forensics.GlobalNPlus1Detector.CleanupOldPatterns()
-		go forensics.LogCacheStatsPeriodically(nil)
-	}
-
 	err = src.SetupApplication()
 	if err != nil {
-		if utility.IsForensicsEnabled() {
-			// Not PrintFatal: that exits at once, before the deferred flushes. The panic below ends the process.
-			forensics.PrintError(fmt.Sprintf("Application setup failed: %v", err), zap.Error(err))
-		} else {
-			telemetry.Logger().Error("Application setup failed", zap.Error(err))
-		}
-
+		telemetry.Logger().Error("Application setup failed", zap.Error(err))
 		panic(err)
 	}
 
@@ -78,12 +49,7 @@ func main() {
 
 	app := fiber.New(newAppConfig())
 
-	app.Use(telemetry.RequestMiddleware(!utility.IsForensicsEnabled()))
-
-	// Before recover, so a recovered panic is still traced.
-	if utility.IsForensicsEnabled() {
-		app.Use(forensics.RequestTracingMiddleware())
-	}
+	app.Use(telemetry.RequestMiddleware())
 
 	app.Use(newRecoverMiddleware())
 	app.Use(cors.New())
@@ -143,15 +109,11 @@ func newRecoverMiddleware() fiber.Handler {
 			stack := debug.Stack()
 			panicDetail := security.RedactString(fmt.Sprintf("%v", err))
 			redactedStack := security.RedactString(string(stack))
-			redactedURL := forensics.RedactURL(c.OriginalURL())
+			redactedURL := security.RedactURL(c.OriginalURL())
 			// To stderr, which telemetry doesn't export line by line: the record below has it in one piece.
 			fmt.Fprintf(os.Stderr, "\033[31m\n========== FATAL PANIC ==========\nPANIC: %s\n\nSTACK TRACE:\n%s\n==================================\033[0m\n", panicDetail, redactedStack)
 
-			logger := telemetry.Logger()
-			if utility.IsForensicsEnabled() {
-				logger = forensics.Logger
-			}
-			logger.Error("panic_recovered",
+			telemetry.Logger().Error("panic_recovered",
 				telemetry.Context(c.Context()),
 				zap.String("error", panicDetail),
 				zap.String("url", redactedURL),

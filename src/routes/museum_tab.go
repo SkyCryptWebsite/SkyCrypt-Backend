@@ -21,7 +21,7 @@ import (
 // A museum changes only when its owner donates, but the inventory response expires every five minutes, and each
 // rebuild decoded every museum entry again (its own gzipped NBT blob each), about half of an inventory build. The
 // built tab is kept in Redis under a hash of the museum's data, so a rebuild with an unchanged museum reads it
-// back, in whichever prefork process it runs. The TTL bounds how long a tab outlives a change the key can't see,
+// back. The TTL bounds how long a tab outlives a change the key can't see,
 // such as a refreshed item list.
 const (
 	museumTabCacheTTLSeconds = 60 * 60

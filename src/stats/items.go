@@ -10,7 +10,7 @@ import (
 )
 
 // recoverInventoryPanic turns a panic in an inventory goroutine into an error. The recover middleware only covers
-// the handler goroutine, and an unrecovered panic here would take down every prefork process.
+// the handler goroutine, and an unrecovered panic here would end the process.
 func recoverInventoryPanic(inventoryId string, report func(error)) {
 	if r := recover(); r != nil {
 		report(fmt.Errorf("panic decoding inventory %s: %v", inventoryId, r))

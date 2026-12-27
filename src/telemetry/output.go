@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -24,32 +23,16 @@ import (
 // maxLineLength splits output that never ends its line.
 const maxLineLength = 64 << 10
 
-// realStdout is the process's stdout once os.Stdout is a pipe.
-var realStdout atomic.Pointer[os.File]
-
 var stdoutPipe atomic.Pointer[outputPipe]
-
-// Stdout is the process's real stdout. What is written to it isn't exported, so a logger that already exports can
-// also print without sending everything twice.
-func Stdout() *os.File {
-	if file := realStdout.Load(); file != nil {
-		return file
-	}
-	return os.Stdout
-}
 
 func captureOutput() {
 	log.SetOutput(&logWriter{out: log.Writer()})
 
-	if fiber.IsChild() {
-		return // Its stdout is already the main process's pipe.
-	}
 	pipe, err := newOutputPipe(os.Stdout)
 	if err != nil {
 		log.Printf("[TELEMETRY] printed lines are not exported: %v", err)
 		return
 	}
-	realStdout.Store(os.Stdout)
 	stdoutPipe.Store(pipe)
 	os.Stdout = pipe.writer
 }

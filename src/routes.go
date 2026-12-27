@@ -9,7 +9,6 @@ import (
 	"skycrypt/src/api"
 	"skycrypt/src/apikeys"
 	"skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/hypixelsync"
 	"skycrypt/src/lib"
 	"skycrypt/src/routes"
@@ -24,7 +23,6 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/compress"
 	"github.com/gofiber/fiber/v3/middleware/etag"
 	"github.com/gofiber/fiber/v3/middleware/static"
-	"go.uber.org/zap"
 )
 
 // SetupApplication loads everything the server needs.
@@ -92,12 +90,6 @@ func SetupApplication() error {
 		}
 	}()
 
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Info("setup_application_completed",
-			zap.Duration("startup_time", time.Since(timeNow)),
-		)
-	}
-
 	fmt.Printf("[SKYCRYPT] SkyCrypt initialized successfully in %s\n", time.Since(timeNow))
 
 	if os.Getenv("DEV") != "true" {
@@ -144,11 +136,6 @@ func SetupRoutes(app *fiber.App) {
 	// Raw routes stay out of the OpenAPI spec.
 	if hypixelsync.ReceiveEnabled() {
 		app.Post(hypixelsync.ReceivePath(), hypixelsync.Handler())
-	}
-
-	if utility.IsForensicsEnabled() {
-		api.Get("/forensics", forensics.DashboardHandler())
-		api.Get("/forensics/dashboard", forensics.DashboardHTMLHandler())
 	}
 
 	humaAPI := routes.NewAPI(app, string(apiReferenceIntro))

@@ -74,7 +74,7 @@ func Offer(ctx context.Context, key string) {
 	}
 }
 
-// StartSender sends each partner's outbox once a minute. Only the parent process runs it.
+// StartSender sends each partner's outbox once a minute.
 func StartSender() {
 	for _, p := range Projects() {
 		if !p.Send {

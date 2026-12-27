@@ -3,7 +3,6 @@ package routes
 import (
 	"context"
 	"skycrypt/src/api"
-	"skycrypt/src/forensics"
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
 	"skycrypt/src/utility"
@@ -34,10 +33,6 @@ func registerGarden(humaAPI huma.API) {
 }
 
 func gardenResponse(reqCtx context.Context, uuid string, profileId string) (*jsonOutput, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("handler.Garden")()
-	}
-
 	timeNow := time.Now()
 
 	// Members is keyed by the lowercase UUID, and the cache key is lowercased too.

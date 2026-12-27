@@ -2,9 +2,7 @@ package api
 
 import (
 	"net/http"
-	"skycrypt/src/forensics"
 	"skycrypt/src/telemetry"
-	"skycrypt/src/utility"
 	"time"
 )
 
@@ -23,13 +21,6 @@ var baseTransport = &http.Transport{
 }
 
 var HTTPClient = &http.Client{
-	Transport: baseTransport,
+	Transport: telemetry.Transport(baseTransport),
 	Timeout:   30 * time.Second,
-}
-
-func init() {
-	if utility.IsForensicsEnabled() {
-		HTTPClient.Transport = forensics.InstrumentedRoundTripper(baseTransport)
-	}
-	HTTPClient.Transport = telemetry.Transport(HTTPClient.Transport)
 }

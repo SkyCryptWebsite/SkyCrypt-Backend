@@ -3,7 +3,6 @@ package routes
 import (
 	"context"
 	"skycrypt/src/api"
-	"skycrypt/src/forensics"
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
 	"skycrypt/src/utility"
@@ -31,10 +30,6 @@ func registerPlayerStats(humaAPI huma.API) {
 }
 
 func playerStatsResponse(reqCtx context.Context, uuid string, profileId string) (*jsonOutput, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("handler.PlayerStats")()
-	}
-
 	timeNow := time.Now()
 
 	// Check the cache under the request as given before resolving the player: a hit then needs no identity lookup,

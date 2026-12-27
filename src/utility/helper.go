@@ -48,7 +48,6 @@ var base64Encodings = []*base64.Encoding{
 
 var domain string
 var verboseLogging bool
-var forensicsEnabled bool
 var armorHexColorsEnabled bool
 
 func init() {
@@ -63,20 +62,11 @@ func init() {
 	}
 
 	verboseLogging = os.Getenv("VERBOSE_LOGGING") == "true"
-	forensicsEnabled = os.Getenv("FORENSICS_ENABLED") == "true"
 	armorHexColorsEnabled = os.Getenv("ENABLE_ARMOR_HEX") == "true"
 }
 
 func GetDomain() string {
 	return domain
-}
-
-func IsVerboseLogging() bool {
-	return verboseLogging
-}
-
-func IsForensicsEnabled() bool {
-	return forensicsEnabled
 }
 
 func IsArmorHexColorsEnabled() bool {

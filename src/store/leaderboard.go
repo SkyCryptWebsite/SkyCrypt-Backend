@@ -25,8 +25,8 @@ import (
 // times are negated). Entries are "m<profile_members.id>" for a player on a profile and "p<profiles.id>" for a
 // profile (coop collections, garden). Each entry is on its game mode's board and on "all".
 //
-// Boards have no TTL, so Redis must evict with volatile-* (every cache key has a TTL). The parent rebuilds every
-// board from Postgres when Redis lost some or all of them, when the size or the stats change, and once a day, which also
+// Boards have no TTL, so Redis must evict with volatile-* (every cache key has a TTL). They are rebuilt
+// from Postgres when Redis lost some or all of them, when the size or the stats change, and once a day, which also
 // refills boards that lost an entry to a player who dropped out of the top.
 
 // Modes are the boards every stat has. "all" mixes every game mode.
@@ -122,7 +122,7 @@ func removeEntry(ctx context.Context, pipe redis.Pipeliner, board, entity string
 	removeScript.EvalSha(ctx, pipe, []string{board, boardsKey}, entity)
 }
 
-// thresholds holds the lowest score of each full board (parent only). A stale threshold only means a value is
+// thresholds holds the lowest score of each full board. A stale threshold only means a value is
 // written that the script trims again, or skipped until the next daily rebuild.
 var thresholds sync.Map // board -> float64
 
@@ -258,7 +258,7 @@ func forceSync(ctx context.Context, entity string, state boardState) error {
 	return err
 }
 
-// rebuildDirty collects the entities synced while a rebuild runs (parent only), so they can be put back after the
+// rebuildDirty collects the entities synced while a rebuild runs, so they can be put back after the
 // rebuild's older snapshot replaced the boards.
 var rebuildDirty = struct {
 	sync.Mutex

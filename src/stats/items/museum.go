@@ -18,7 +18,6 @@ import (
 func decodeMuseumEntries(entries []skycrypttypes.MuseumItem) []*models.DecodedInventory {
 	decoded := make([]*models.DecodedInventory, len(entries))
 	var group errgroup.Group
-	// GOMAXPROCS, not NumCPU: prefork children run with GOMAXPROCS(1), where more goroutines add nothing.
 	group.SetLimit(runtime.GOMAXPROCS(0))
 	for i := range entries {
 		group.Go(func() error {

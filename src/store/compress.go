@@ -53,11 +53,11 @@ var (
 	plainEncoders, _ = newEncoderSet(0, nil)
 	plainDecoder, _  = newDecoder()
 
-	// Newest dictionary per kind, used for writing. Only the parent writes.
+	// Newest dictionary per kind, used for writing.
 	kindEncoders sync.Map // int16 -> *encoderSet
 
-	// Decoders by dictionary id, copied on write. Children load a dictionary the first time they read a blob that
-	// uses it; dictionaries never change once stored.
+	// Decoders by dictionary id, copied on write. A dictionary is loaded the first time a blob that uses it is
+	// read; dictionaries never change once stored.
 	dictDecoders atomic.Pointer[map[int32]*zstd.Decoder]
 	dictLoads    singleflight.Group
 )
@@ -113,7 +113,7 @@ func decoderFor(ctx context.Context, id int32) (*zstd.Decoder, error) {
 
 var decodersMutex sync.Mutex
 
-// newDecoder sizes decoders for a prefork child: few at once, buffers allocated on use, and a cap on what a corrupt
+// newDecoder keeps decoders small: few at once, buffers allocated on use, and a cap on what a corrupt
 // frame can ask for (the biggest stored bundles unpack to a few tens of MB).
 func newDecoder(options ...zstd.DOption) (*zstd.Decoder, error) {
 	options = append([]zstd.DOption{

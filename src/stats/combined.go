@@ -223,8 +223,8 @@ type processedInventory struct {
 	processed []models.ProcessedItem
 }
 
-// processInventories processes each inventory's items, one inventory per core at a time. On one core (a prefork
-// child) it runs them one after another with one NEU cache.
+// processInventories processes each inventory's items, one inventory per core at a time. On one core it
+// runs them one after another with one NEU cache.
 func processInventories(inventories []processedInventory, neuItemCache map[string]models.NEUItem, enabledPacks []string) []processedInventory {
 	process := func(inventory *processedInventory, cache map[string]models.NEUItem) {
 		inventory.processed = statsItems.ProcessItemsWithNEUCache(inventory.items, inventory.id, cache, enabledPacks)

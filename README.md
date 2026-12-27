@@ -131,8 +131,6 @@ DEV="true"
 # Rendering and diagnostics.
 ENABLE_ARMOR_HEX="false"
 VERBOSE_LOGGING="true"
-FORENSICS_ENABLED="true"
-LOG_STDOUT="0"
 
 # Public backend origin used when building rendered asset URLs.
 DOMAIN="http://localhost:8080"
@@ -163,8 +161,6 @@ DISABLE_SERVER_API_AUTH="true"
 | `DEV` | Enable development mode. When `true`, processed route responses bypass RAM and Redis caching while raw upstream API data caches remain enabled | `false` | No |
 | `ENABLE_ARMOR_HEX` | Enable hexadecimal armor color support | `false` | No |
 | `VERBOSE_LOGGING` | Enable extra debug logging from utility helpers | `false` | No |
-| `FORENSICS_ENABLED` | Enable forensic request/performance logging and `/api/forensics` endpoints | `false` | No |
-| `LOG_STDOUT` | Also write forensic JSON logs to stdout when set to `1` | `0` | No |
 | `DOMAIN` | Public backend origin used for generated image/resource URLs | `https://sky.shiiyu.moe` | No |
 | `SOURCE_COMMIT` | Git commit hash exposed by `/api/source`; normally injected by Docker builds | - | No |
 | `HYPERDX_OTLP_ENDPOINT` | Base URL of the OTLP collector (ClickStack/HyperDX), without `/v1/...`. Sends all logs, traces and metrics there; nothing is sent when unset | - | No |

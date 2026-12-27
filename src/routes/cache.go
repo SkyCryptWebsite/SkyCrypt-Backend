@@ -10,9 +10,7 @@ import (
 	"runtime"
 	"skycrypt/src/api"
 	"skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/lib"
-	"skycrypt/src/utility"
 	"strconv"
 	"strings"
 	"time"
@@ -72,7 +70,6 @@ func cachedJSON(ctx context.Context, cacheKey responseCacheHandle) *jsonOutput {
 		return nil
 	}
 
-	recordResponseCache(ctx, cacheKey.endpoint, "redis")
 	out := &jsonOutput{
 		Status:       fiber.StatusOK,
 		ContentType:  fiber.MIMEApplicationJSONCharsetUTF8,
@@ -139,7 +136,6 @@ func cacheBody(ctx context.Context, body []byte, ttlSeconds int, cacheKeys ...re
 		if i > 0 && cacheKey.key == cacheKeys[0].key {
 			continue
 		}
-		recordResponseCache(ctx, cacheKey.endpoint, "cold")
 		_ = db.SetRawContext(cacheCtx, cacheKey.key, entry, ttlSeconds)
 	}
 	return built
@@ -206,15 +202,11 @@ func sharedResponse(ctx context.Context, cacheKey responseCacheHandle, rawCacheK
 		key += ":defer-names"
 	}
 	return api.Share(ctx, &responseGroup, key, sharedResponseTimeout, func(flightCtx context.Context) (*builtResponse, error) {
-		waitStart := time.Now()
 		select {
 		case buildSlots <- struct{}{}:
 			defer func() { <-buildSlots }()
 		case <-flightCtx.Done():
 			return nil, errServerBusy
-		}
-		if utility.IsForensicsEnabled() {
-			forensics.RecordBuildWait(flightCtx, time.Since(waitStart))
 		}
 		body, err := build(flightCtx)
 		if err != nil {
@@ -247,10 +239,4 @@ func responseCacheControl(endpoint string) string {
 
 func processedResponseCacheEnabled() bool {
 	return os.Getenv("DEV") != "true"
-}
-
-func recordResponseCache(ctx context.Context, endpoint string, status string) {
-	if utility.IsForensicsEnabled() {
-		forensics.RecordResponseCache(ctx, endpoint, status)
-	}
 }

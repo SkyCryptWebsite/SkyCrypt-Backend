@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"skycrypt/src/forensics"
 	"skycrypt/src/telemetry"
-	"skycrypt/src/utility"
 	"sync"
 	"time"
 
@@ -125,11 +123,5 @@ func ClosePostgres() {
 	case <-time.After(postgresCloseTimeout):
 		fmt.Printf("[POSTGRES] %d connections still in use after %v; exiting without waiting for them\n",
 			pool.Stat().AcquiredConns(), postgresCloseTimeout)
-	}
-}
-
-func RecordPostgresDependency(ctx context.Context, table, operation string, duration time.Duration, err error) {
-	if utility.IsForensicsEnabled() {
-		forensics.RecordPostgresDependency(ctx, table, operation, duration, err)
 	}
 }

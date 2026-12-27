@@ -3,7 +3,6 @@ package routes
 import (
 	"context"
 	"fmt"
-	"skycrypt/src/forensics"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
 	"strings"
@@ -37,10 +36,6 @@ func registerInventorySearch(humaAPI huma.API) {
 }
 
 func searchInventory(ctx context.Context, uuid string, profileId string, searchParam string, enabledPacks []string) (*bodyOutput[[]models.StrippedItem], error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("handler.Inventory")()
-	}
-
 	timeNow := time.Now()
 
 	// Members is keyed by the lowercase UUID, and the cache key is lowercased too.

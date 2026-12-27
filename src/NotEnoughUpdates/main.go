@@ -6,8 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"github.com/gofiber/fiber/v3"
 )
 
 func InitializeNEURepository() error {
@@ -40,10 +38,6 @@ func InitializeNEURepository() error {
 }
 
 func UpdateNEURepository() error {
-	if fiber.IsChild() {
-		return nil // Prefork children should not update the repository
-	}
-
 	beforeCmd := exec.Command("git", "rev-parse", "--short", "HEAD")
 	beforeCmd.Dir = "NotEnoughUpdates-REPO"
 	beforeHashBytes, _ := beforeCmd.Output()

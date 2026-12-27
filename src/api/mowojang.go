@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	redis "skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/localcache"
 	"skycrypt/src/models"
 	"skycrypt/src/store"
@@ -94,10 +93,6 @@ func getMowojang(ctx context.Context, path string) (body []byte, ok bool) {
 }
 
 func GetUUIDContext(ctx context.Context, username string, throwAnError ...bool) (string, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetUUID")()
-	}
-
 	shouldThrowError := true
 	if len(throwAnError) > 0 {
 		shouldThrowError = throwAnError[0]
@@ -175,10 +170,6 @@ func fetchUUID(ctx context.Context, username string, shouldThrowError bool) (str
 }
 
 func GetUsernameContext(ctx context.Context, uuid string, throwAnError ...bool) (string, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.GetUsername")()
-	}
-
 	shouldThrowError := true
 	if len(throwAnError) > 0 {
 		shouldThrowError = throwAnError[0]
@@ -207,10 +198,6 @@ func GetUsernameContext(ctx context.Context, uuid string, throwAnError ...bool) 
 }
 
 func ResolvePlayerContext(ctx context.Context, input string, throwAnError ...bool) (*models.MowojangResponse, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("api.ResolvePlayer")()
-	}
-
 	shouldThrowError := true
 	if len(throwAnError) > 0 {
 		shouldThrowError = throwAnError[0]
