@@ -30,8 +30,8 @@ default:
 - assets/static/sea_creatures/**
 - NotEnoughUpdates-REPO/**
 
-The NotEnoughUpdates-REPO directory is a git submodule and is a separate
-project with its own upstream license and notices.
+The backend downloads the NotEnoughUpdates-REPO directory when it starts. It is
+a separate project with its own upstream license and notices.
 
 Built output generated from SkyCrypt-owned AGPL-covered source is covered by
 GNU AGPLv3, except for third-party components and assets, which retain their

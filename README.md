@@ -32,14 +32,13 @@ Originally inspired by [LeaPhant's skyblock-stats](https://github.com/LeaPhant/s
   - [PostgreSQL Installation](#postgresql-installation)
 - [Configuration](#configuration)
 - [Development](#development)
-- [Common Issues](#common-issues)
 
 ## Requirements
 
 - Go 1.26 or later
 - Redis 7.0 or later
 - PostgreSQL 14 or later (optional)
-- Git (for submodule initialization)
+- Git (the backend downloads and updates the NotEnoughUpdates item data with it)
 - zstd (to train the dictionaries that compress stored profiles)
 
 ## Installation
@@ -189,17 +188,11 @@ Keep `DISABLE_SERVER_API_AUTH` unset or `false` outside local development.
 
 ## Development
 
-Clone the repository with submodules:
+Clone the repository:
 
 ```bash
-git clone --recurse-submodules https://github.com/SkyCryptWebsite/SkyCrypt-Backend.git
+git clone https://github.com/SkyCryptWebsite/SkyCrypt-Backend.git
 cd SkyCrypt-Backend
-```
-
-If you have already cloned the repository without submodules:
-
-```bash
-git submodule update --init --recursive
 ```
 
 Download Go dependencies:
@@ -213,6 +206,8 @@ Run the application:
 ```bash
 go run main.go
 ```
+
+The first start downloads the item data into `NotEnoughUpdates-REPO`. One test reads that folder too, so start the backend once before `go test ./...`.
 
 ## Licensing
 
@@ -230,13 +225,3 @@ SkyCrypt Backend uses a split license model:
 | SkyCrypt brand/logo assets (`assets/static/favicon.ico`, `assets/static/skycrypt-api.avif`) | [All rights reserved](./LICENSES/LicenseRef-SkyCrypt-Brand.txt) | Use only to refer or link to SkyCrypt. Deployments of SkyCrypt must use their own branding. See [`NOTICE`](./NOTICE). |
 
 The public API exposes source and license metadata at `/api/source`.
-
-## Common Issues
-
-### Submodule Not Initialized
-
-If the `NotEnoughUpdates-REPO` directory is empty:
-
-```bash
-git submodule update --init --recursive
-```
