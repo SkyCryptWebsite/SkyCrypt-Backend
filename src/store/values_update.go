@@ -130,11 +130,13 @@ func updateProfileValuesLocked(ctx context.Context, update profileValueUpdate, s
 			fmt.Printf("[STORE] could not update leaderboards for member %d: %v\n", s.id, err)
 		}
 
-		// Hidden players don't count towards their coop's entries either.
-		if !m.removed && !s.hidden {
+		// A coop keeps what members who left brought in. Hidden players don't count towards their coop's entries either.
+		if !s.hidden {
 			for key, value := range merged {
 				if item, ok := strings.CutPrefix(key, "collection:"); ok {
 					coop["coop_collection:"+item] += value.value
+				} else if key == "skill:social" {
+					coop["coop_skill:social"] += value.value
 				}
 			}
 		}
