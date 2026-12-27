@@ -637,26 +637,8 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 	return AppliedItemTexture{Texture: barrierTextureURL()}
 }
 
-func ApplyTexture(item any, enabledPacksParam ...[]string) AppliedItemTexture {
-	textureCtx := NewTextureApplyContext(enabledPacksParam...)
-	if itemMap, ok := item.(map[string]any); ok {
-		input := itemTextureInputFromMap(itemMap)
-		if skullIdentityFromInput(input) == "" {
-			if cachedTexture, ok := cachedTextureFromRawMap(itemMap, textureCtx); ok {
-				return cachedTexture
-			}
-		}
-		if cachedTexture, ok := cachedTextureForInput(input, textureCtx); ok {
-			return cachedTexture
-		}
-		return ApplyTextureInput(input, textureCtx)
-	}
-
-	itemMap, ok := normalizeTextureItem(item)
-	if !ok {
-		return AppliedItemTexture{Texture: barrierTextureURL()}
-	}
-	return ApplyTextureInput(itemTextureInputFromMap(itemMap), textureCtx)
+func ApplyTexture(itemMap map[string]any, enabledPacks []string) AppliedItemTexture {
+	return ApplyTextureInput(itemTextureInputFromMap(itemMap), NewTextureApplyContext(enabledPacks))
 }
 
 // runtimeRenderTexture renders input with the stack it should use, and retries a failed render as the plain vanilla
