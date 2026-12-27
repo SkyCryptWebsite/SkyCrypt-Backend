@@ -8,8 +8,6 @@ import (
 	"skycrypt/src/utility"
 	"slices"
 	"strings"
-
-	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
 
 var rarityPattern = func() *regexp.Regexp {
@@ -32,7 +30,7 @@ type itemDataType struct {
 	Rarity     string
 }
 
-func ParseItemTypeFromLore(lore []string, item skycrypttypes.Item) itemDataType {
+func ParseItemTypeFromLore(lore []string) itemDataType {
 	for i := len(lore) - 1; i >= 0; i-- {
 		rawLine := lore[i]
 		if strings.Contains(rawLine, "§") {
@@ -42,14 +40,14 @@ func ParseItemTypeFromLore(lore []string, item skycrypttypes.Item) itemDataType 
 
 		if len(match) > 0 {
 			var rarity = "common"
-			if len(match) > 1 && match[1] != "" {
+			if match[1] != "" {
 				rarity = strings.ToLower(strings.ReplaceAll(match[1], " ", "_"))
 			}
 
 			categories := []string{}
-			if len(match) > 2 && match[2] != "" {
+			if match[2] != "" {
 				itemType := strings.TrimSpace(strings.ToLower(match[2]))
-				categories = getCategories(itemType, item)
+				categories = append(categories, constants.TYPE_TO_CATEGORIES[itemType]...)
 			}
 
 			return itemDataType{
@@ -63,26 +61,6 @@ func ParseItemTypeFromLore(lore []string, item skycrypttypes.Item) itemDataType 
 		Categories: []string{},
 		Rarity:     "common",
 	}
-}
-
-func getCategories(itemType string, item skycrypttypes.Item) []string {
-	categories := []string{}
-	if item.Tag == nil || item.Tag.ExtraAttributes == nil {
-		return append(categories, constants.TYPE_TO_CATEGORIES[itemType]...)
-	}
-
-	enchantments := item.Tag.ExtraAttributes.Enchantments
-	for enchantment := range enchantments {
-		for category, enchantmentList := range constants.ENCHANTMENTS_TO_CATEGORIES {
-			if slices.Contains(enchantmentList, enchantment) {
-				categories = append(categories, category)
-			}
-		}
-	}
-	// Gear is ordered by an item's first category, which map order would change from one build to the next.
-	slices.Sort(categories)
-
-	return append(categories, constants.TYPE_TO_CATEGORIES[itemType]...)
 }
 
 type gemstone struct {

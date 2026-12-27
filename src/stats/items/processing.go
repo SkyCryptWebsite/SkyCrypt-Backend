@@ -64,7 +64,7 @@ func processItem(item *skycrypttypes.Item, source string, neuItemCache map[strin
 		Source:      source,
 	}
 
-	itemType := ParseItemTypeFromLore(processedItem.Lore, *item)
+	itemType := ParseItemTypeFromLore(processedItem.Lore)
 	processedItem.Rarity = itemType.Rarity
 	processedItem.Categories = itemType.Categories
 
