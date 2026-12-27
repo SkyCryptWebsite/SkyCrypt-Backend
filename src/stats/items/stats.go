@@ -19,6 +19,11 @@ var statIDByLoreName = func() map[string]string {
 			output[statInfo.NameLore] = statInfo.ID
 		}
 	}
+	// Items of profiles that haven't been played since a stat was renamed still have the old name. Pet Luck isn't
+	// here: Pet Growth took its place, but does something else.
+	output["Bonus Attack Speed"] = "bonus_attack_speed"
+	output["Trophy Fish Chance"] = "trophy_chance"
+	output["Melon Fortune"] = "melon_slice_fortune"
 	return output
 }()
 
