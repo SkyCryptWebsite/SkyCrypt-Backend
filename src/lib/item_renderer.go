@@ -34,7 +34,7 @@ func IsRenderedItemTexture(texture AppliedItemTexture) bool {
 func ResolveItemTexture(itemID string, enabledPacks []string) (AppliedItemTexture, error) {
 	itemID, damage := parseItemIdentifier(itemID)
 	if itemID == "" {
-		return AppliedItemTexture{}, fmt.Errorf("couldn't find the texture")
+		return AppliedItemTexture{}, ErrTextureNotFound
 	}
 	cacheKey := itemTextureResolutionCacheKey(itemID, damage, enabledPacks)
 	if texture, ok := resolvedItemTextures.Get(cacheKey); ok {
@@ -99,7 +99,7 @@ func resolveItemTextureUncached(itemID string, damage int, enabledPacks []string
 
 	texture := ApplyTexture(customItem, enabledPacks)
 	if !usableItemTexture(texture) {
-		return AppliedItemTexture{}, fmt.Errorf("couldn't find the texture")
+		return AppliedItemTexture{}, ErrTextureNotFound
 	}
 	return texture, nil
 }
@@ -236,7 +236,7 @@ func skyBlockTextureCandidates(itemData models.ProcessedHypixelItem, damage int)
 func vanillaTextureCandidate(itemID string, damage int) (map[string]any, error) {
 	vanillaID := strings.TrimPrefix(strings.ToLower(itemID), "minecraft:")
 	if vanillaID == "" {
-		return nil, fmt.Errorf("couldn't find the texture")
+		return nil, ErrTextureNotFound
 	}
 
 	numericID := mbr.BUKKIT_TO_ID[strings.ToUpper(vanillaID)]
@@ -246,7 +246,7 @@ func vanillaTextureCandidate(itemID string, damage int) (map[string]any, error) 
 			vanillaID = mappedID
 		}
 	} else if !vanillaItemResourceExists(vanillaID) {
-		return nil, fmt.Errorf("couldn't find the texture")
+		return nil, ErrTextureNotFound
 	}
 
 	return map[string]any{

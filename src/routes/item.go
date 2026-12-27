@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"skycrypt/src/lib"
 
@@ -31,8 +32,18 @@ func (in *ResolveInput) packs() []string {
 	return in.enabledPacks
 }
 
+// itemImageError is a 404 for items without a texture. PacksInput keeps it out of caches: the packs can decide whether
+// there is one.
+func itemImageError(err error) error {
+	if errors.Is(err, lib.ErrTextureNotFound) {
+		return NewAPIError(fiber.StatusNotFound, codeTextureNotFound, "No texture matches this item.")
+	}
+	return NewAPIError(fiber.StatusInternalServerError, codeRenderFailed, "The item texture could not be resolved or rendered.")
+}
+
 func registerItem(humaAPI huma.API) {
 	responses := errorResponses(humaAPI, map[int]string{
+		fiber.StatusNotFound:            "TEXTURE_NOT_FOUND: Item is unknown or has no texture.",
 		fiber.StatusInternalServerError: "RENDER_FAILED: Item texture could not be resolved.",
 	})
 	responses["200"] = &huma.Response{Description: "Texture resolved successfully."}
@@ -47,13 +58,14 @@ func registerItem(humaAPI huma.API) {
 	}, func(_ context.Context, in *ResolveInput) (*bodyOutput[itemTextureResolution], error) {
 		texture, err := lib.ResolveItemTexture(in.ItemID, in.packs())
 		if err != nil {
-			return nil, NewAPIError(fiber.StatusInternalServerError, codeRenderFailed, "The item texture could not be resolved or rendered.")
+			return nil, itemImageError(err)
 		}
 
 		return &bodyOutput[itemTextureResolution]{Body: itemTextureResolution{Texture: texture.Texture, TexturePack: texture.TexturePack}}, nil
 	})
 
 	responses = errorResponses(humaAPI, map[int]string{
+		fiber.StatusNotFound:            "TEXTURE_NOT_FOUND: Item is unknown or has no texture.",
 		fiber.StatusInternalServerError: "RENDER_FAILED: Item image could not be rendered.",
 	})
 	responses["200"] = imageResponse("Image bytes returned successfully.", "image/png", "image/webp")
@@ -80,7 +92,7 @@ func registerItem(humaAPI huma.API) {
 			if redirectErr, ok := err.(lib.RedirectError); ok {
 				return &imageOutput{Status: fiber.StatusFound, Location: redirectErr.URL}, nil
 			}
-			return nil, NewAPIError(fiber.StatusInternalServerError, codeRenderFailed, "The item texture could not be resolved or rendered.")
+			return nil, itemImageError(err)
 		}
 
 		// Depends on the pack cookie, so browsers may keep it but shared caches may not (Vary: Cookie is set).
