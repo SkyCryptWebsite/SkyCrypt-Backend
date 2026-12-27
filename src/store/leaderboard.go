@@ -911,7 +911,6 @@ type ProfileRanks struct {
 
 type StatRank struct {
 	Key       string
-	Profile   bool  // ranked as the whole profile (coop collections, garden)
 	Rank      int64 // among all modes; tied entries share it
 	ModeRank  int64 // within the profile's game mode
 	Position  int64 // place on the all modes board, unique even among tied entries
@@ -993,7 +992,6 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 	type queued struct {
 		key                 string
 		entity              string
-		profile             bool
 		all, mode           *redis.IntCmd
 		aboveAll, aboveMode *redis.IntCmd
 		value               statValue
@@ -1011,14 +1009,13 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 	commands := make([][]queued, len(memberships))
 	for i, m := range memberships {
 		for _, side := range []struct {
-			values  valueSet
-			entity  string
-			profile bool
-			seenAt  time.Time
-		}{{m.member, memberEntity(m.memberID), false, m.profile.SeenAt}, {m.shared, profileEntity(m.profileID), true, m.sharedSeen}} {
+			values valueSet
+			entity string
+			seenAt time.Time
+		}{{m.member, memberEntity(m.memberID), m.profile.SeenAt}, {m.shared, profileEntity(m.profileID), m.sharedSeen}} {
 			for key, value := range side.values {
 				commands[i] = append(commands[i], queued{
-					key: key, entity: side.entity, profile: side.profile, value: value, seenAt: side.seenAt,
+					key: key, entity: side.entity, value: value, seenAt: side.seenAt,
 					all: pipe.ZRevRank(ctx, boardKey(key, "all"), side.entity),
 				})
 			}
@@ -1051,7 +1048,7 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 				continue
 			}
 			profile.Ranks = append(profile.Ranks, StatRank{
-				Key: c.key, Profile: c.profile, Rank: c.aboveAll.Val() + 1, ModeRank: c.aboveMode.Val() + 1,
+				Key: c.key, Rank: c.aboveAll.Val() + 1, ModeRank: c.aboveMode.Val() + 1,
 				Position: c.all.Val() + 1, Raw: c.value.value, UpdatedAt: c.value.updatedAt, SeenAt: c.seenAt,
 			})
 		}

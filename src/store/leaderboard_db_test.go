@@ -140,7 +140,7 @@ func TestLeaderboardsRankEveryStat(t *testing.T) {
 	}
 	foundCoop := false
 	for _, r := range ranks[0].Ranks {
-		if r.Key == "coop_collection:WHEAT" && r.Profile && r.Rank == 1 {
+		if r.Key == "coop_collection:WHEAT" && r.Rank == 1 {
 			foundCoop = true
 		}
 	}

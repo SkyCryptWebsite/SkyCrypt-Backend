@@ -74,14 +74,12 @@ var RARITIES = []string{
 type gemstoneStats map[string][]any
 
 type gemstoneData struct {
-	Name  string                   `json:"name"`
-	Color string                   `json:"color"`
-	Stats map[string]gemstoneStats `json:"stats"`
+	Color string
+	Stats map[string]gemstoneStats
 }
 
 var GEMSTONES = map[string]gemstoneData{
 	"JADE": {
-		Name:  "Jade",
 		Color: "a",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -102,7 +100,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"AMBER": {
-		Name:  "Amber",
 		Color: "6",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -123,7 +120,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"TOPAZ": {
-		Name:  "Topaz",
 		Color: "e",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -144,7 +140,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"SAPPHIRE": {
-		Name:  "Sapphire",
 		Color: "b",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -165,7 +160,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"AMETHYST": {
-		Name:  "Amethyst",
 		Color: "5",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -186,7 +180,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"JASPER": {
-		Name:  "Jasper",
 		Color: "d",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -207,7 +200,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"RUBY": {
-		Name:  "Ruby",
 		Color: "c",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -228,7 +220,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"OPAL": {
-		Name:  "Opal",
 		Color: "f",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -249,7 +240,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"AQUAMARINE": {
-		Name:  "Aquamarine",
 		Color: "3",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -270,7 +260,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"CITRINE": {
-		Name:  "Citrine",
 		Color: "4",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -291,7 +280,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"ONYX": {
-		Name:  "Onyx",
 		Color: "8",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {
@@ -312,7 +300,6 @@ var GEMSTONES = map[string]gemstoneData{
 		},
 	},
 	"PERIDOT": {
-		Name:  "Peridot",
 		Color: "2",
 		Stats: map[string]gemstoneStats{
 			"ROUGH": {

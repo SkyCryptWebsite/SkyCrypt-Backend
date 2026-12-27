@@ -86,11 +86,9 @@ func getCategories(itemType string, item skycrypttypes.Item) []string {
 }
 
 type gemstone struct {
-	SlotType   string `json:"slot_type"`
-	SlotNumber int    `json:"slot_number"`
-	GemType    string `json:"gem_type"`
-	GemTier    string `json:"gem_tier"`
-	Lore       string `json:"lore"`
+	GemType string
+	GemTier string
+	Lore    string
 }
 
 type gemstoneSlot struct {
@@ -128,11 +126,6 @@ func ParseItemGems(gems map[string]any, rarity string) []gemstone {
 			continue
 		}
 
-		slotNumber := 0
-		if num, err := utility.ParseInt(keyParts[1]); err == nil {
-			slotNumber = num
-		}
-
 		if slices.Contains(slots.special, slotType) {
 			gemTypeKey := fmt.Sprintf("%s_gem", key)
 			gemType := ""
@@ -145,21 +138,15 @@ func ParseItemGems(gems map[string]any, rarity string) []gemstone {
 			gemTier := extractGemTier(value)
 
 			parsed = append(parsed, gemstone{
-				SlotType:   slotType,
-				SlotNumber: slotNumber,
-				GemType:    gemType,
-				GemTier:    gemTier,
-				Lore:       "",
+				GemType: gemType,
+				GemTier: gemTier,
 			})
 		} else if slices.Contains(slots.normal, slotType) {
 			gemTier := extractGemTier(value)
 
 			parsed = append(parsed, gemstone{
-				SlotType:   slotType,
-				SlotNumber: slotNumber,
-				GemType:    keyParts[0],
-				GemTier:    gemTier,
-				Lore:       "",
+				GemType: keyParts[0],
+				GemTier: gemTier,
 			})
 		}
 	}

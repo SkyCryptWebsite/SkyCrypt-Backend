@@ -1,9 +1,6 @@
 package models
 
 type HypixelCollectionsResponse struct {
-	Success     bool                         `json:"success"`
-	LastUpdated int64                        `json:"lastUpdated"`
-	Version     string                       `json:"version"`
 	Collections map[string]HypixelCollection `json:"collections"`
 }
 
