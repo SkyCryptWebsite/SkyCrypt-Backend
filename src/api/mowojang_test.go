@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestUniqueUnresolvedUUIDs(t *testing.T) {
@@ -196,5 +197,20 @@ func TestKnownPlayersDoesNotWaitForMojang(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if after := calls.Load(); after != before {
 		t.Fatalf("asked Mojang %d more times about players already looked up", after-before)
+	}
+}
+
+// Fiber reuses the buffer a path parameter points into once the request is over.
+func TestSharedPlayerKeepsItsUUID(t *testing.T) {
+	const uuid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	usernameLocalCache.Set("username:"+uuid, "Alice", time.Minute)
+	buffer := []byte(uuid)
+	player, err := resolvePlayerByUUIDShared(t.Context(), unsafe.String(&buffer[0], len(buffer)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(buffer, "bbbb")
+	if player.UUID != uuid {
+		t.Fatalf("the player's UUID became %s", player.UUID)
 	}
 }

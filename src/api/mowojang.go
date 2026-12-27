@@ -230,6 +230,8 @@ func ResolvePlayerContext(ctx context.Context, input string, throwAnError ...boo
 // resolvePlayerByUUIDShared resolves a UUID once however many callers ask for it at the same time (e.g. the handler
 // and FormatMembers resolving the same player).
 func resolvePlayerByUUIDShared(ctx context.Context, uuid string) (*models.MowojangResponse, error) {
+	// The result can hold uuid itself, and requests that joined the lookup outlive the one whose buffer it points into.
+	uuid = strings.Clone(uuid)
 	resultIface, err, _ := resolvePlayerGroup.Do(uuid, func() (interface{}, error) {
 		return resolvePlayerByUUIDContext(ctx, uuid)
 	})
