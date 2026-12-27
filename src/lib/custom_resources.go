@@ -82,14 +82,8 @@ type TextureApplyContext struct {
 	EnabledPackSet       map[string]struct{}
 	PackSignature        string
 	DisableRuntimeRender bool
-	Stats                *TextureApplyStats
-}
-
-type TextureApplyStats struct {
-	CacheHits            int
-	CacheMisses          int
-	RenderAttempts       int
-	RuntimeRenderSkipped int
+	// RenderAttempts counts the renders tried with this context, when set.
+	RenderAttempts *int
 }
 
 type resourcePackMeta struct {

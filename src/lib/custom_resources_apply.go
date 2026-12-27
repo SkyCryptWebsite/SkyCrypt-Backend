@@ -571,13 +571,9 @@ func skullTextureHashFromTag(tag any) string {
 }
 
 func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) AppliedItemTexture {
-	stats := textureCtx.Stats
-
 	if cachedTexture, ok := cachedTextureForInput(input, textureCtx); ok {
-		stats.CacheHits++
 		return cachedTexture
 	}
-	stats.CacheMisses++
 
 	skullFallback := skullFallbackTexture(input)
 	id := normalizeMinecraftItemID(input.ID)
@@ -587,12 +583,11 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 	isGenericSkullInput := skullFallback.Texture != "" && strings.TrimSpace(input.SkyBlockID) == "" && id == "minecraft:player_head"
 
 	canRuntimeRender := !isGenericSkullInput && !textureCtx.DisableRuntimeRender
-	renderer := currentCustomResourceRenderer()
-	if !canRuntimeRender || renderer == nil {
-		stats.RuntimeRenderSkipped++
-	} else if texture, ok := runtimeRenderTexture(renderer, input, textureCtx, stats); ok {
-		noteRenderedTexture(texture)
-		return texture
+	if renderer := currentCustomResourceRenderer(); canRuntimeRender && renderer != nil {
+		if texture, ok := runtimeRenderTexture(renderer, input, textureCtx); ok {
+			noteRenderedTexture(texture)
+			return texture
+		}
 	}
 
 	if skullFallback.Texture != "" {
@@ -666,7 +661,7 @@ func ApplyTexture(item any, enabledPacksParam ...[]string) AppliedItemTexture {
 
 // runtimeRenderTexture renders input with the stack it should use, and retries a failed render as the plain vanilla
 // item. ok is false when neither gave a usable texture.
-func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, textureCtx TextureApplyContext, stats *TextureApplyStats) (AppliedItemTexture, bool) {
+func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, textureCtx TextureApplyContext) (AppliedItemTexture, bool) {
 	id := normalizeMinecraftItemID(input.ID)
 	if id == "" && input.ItemModel != "" {
 		id = normalizeMinecraftItemID(input.ItemModel)
@@ -676,11 +671,11 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 	renderPackIDs := rendererPackIDsForInput(input, textureCtx.EnabledPackIDs)
 	{
 		itemMap = itemTextureInputRenderMap(input)
-		customTexture, err := renderer.RenderItemNBTWithPackIDs(itemMap, packIDsForRenderer(renderPackIDs))
-		stats.RenderAttempts++
-		if err != nil {
-			renderErr = err
+		if textureCtx.RenderAttempts != nil {
+			*textureCtx.RenderAttempts++
 		}
+		customTexture, err := renderer.RenderItemNBTWithPackIDs(itemMap, packIDsForRenderer(renderPackIDs))
+		renderErr = err
 		if customTexture != nil && customTexture.Path != "" && texturePackEnabled(customTexture.TexturePackID, textureCtx.EnabledPackSet) {
 			outputTexture := AppliedItemTexture{
 				Texture:     publicCacheTextureURL(customTexture.Path),
@@ -694,7 +689,6 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 		if renderErr != nil && id != "" && vanillaItemResourceExists(id) {
 			if vanillaItem := vanillaRenderItem(itemMap, id); vanillaItem != nil {
 				customTexture, err := renderer.RenderItemNBTWithPackIDs(vanillaItem, packIDsForRenderer(renderPackIDs))
-				stats.RenderAttempts++
 				// The plain item rendering is enough: that the packs have nothing for the SkyBlock item is normal.
 				renderErr = err
 				if customTexture != nil && customTexture.Path != "" && texturePackEnabled(customTexture.TexturePackID, textureCtx.EnabledPackSet) {

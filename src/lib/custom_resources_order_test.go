@@ -144,6 +144,8 @@ func TestApplyTextureInputReturnsCachedCustomSkullWithoutRendering(t *testing.T)
 		},
 	})
 	context.DisableRuntimeRender = true
+	renderAttempts := 0
+	context.RenderAttempts = &renderAttempts
 
 	texture := ApplyTextureInput(ItemTextureInput{
 		ID:         "minecraft:player_head",
@@ -160,8 +162,8 @@ func TestApplyTextureInputReturnsCachedCustomSkullWithoutRendering(t *testing.T)
 	if texture.Texture != "/cache/process-cached-skull.png" || texture.TexturePack != "FSR" {
 		t.Fatalf("texture = %#v, want cached FSR texture", texture)
 	}
-	if context.Stats.RenderAttempts != 0 || context.Stats.CacheHits != 1 {
-		t.Fatalf("render attempts/cache hits = %d/%d, want 0/1", context.Stats.RenderAttempts, context.Stats.CacheHits)
+	if renderAttempts != 0 {
+		t.Fatalf("render attempts = %d, want 0", renderAttempts)
 	}
 }
 

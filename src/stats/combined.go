@@ -5,7 +5,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
@@ -106,11 +105,6 @@ func GetCombined(
 	equipmentWardrobeSlice := make([]models.ProcessedItem, (maxEquipmentWardrobeIndex+1)*4)
 	neuItemCache := map[string]models.NEUItem{}
 
-	timeNow := time.Now()
-	var itemProcessingStats *statsItems.ItemProcessingStats
-	if statsItems.ItemProcessingDebugEnabled() {
-		itemProcessingStats = statsItems.NewItemProcessingStats("combined", mowojang.UUID, profile.ProfileID, enabledPacks)
-	}
 	toProcess := make([]processedInventory, 0, len(specifiedInventories))
 	for inventoryId := range specifiedInventories {
 		invType := decodedItems.Types[inventoryId]
@@ -129,7 +123,7 @@ func GetCombined(
 	// In a fixed order: which of two equal items the gear sections pick depends on it, and map order changed the
 	// pick, and the response's ETag, from one build to the next.
 	slices.SortFunc(toProcess, func(a, b processedInventory) int { return strings.Compare(a.id, b.id) })
-	processedByInventory := processInventories(toProcess, neuItemCache, itemProcessingStats, enabledPacks)
+	processedByInventory := processInventories(toProcess, neuItemCache, enabledPacks)
 	for _, inventory := range processedByInventory {
 		inventoryId, processed := inventory.id, inventory.processed
 
@@ -162,11 +156,6 @@ func GetCombined(
 	processedItems["wardrobe"] = wardrobeSlice
 	processedItems["equipment_wardrobe"] = equipmentWardrobeSlice
 	skillGearItems = append(skillGearItems, statsItems.GetOwnedMuseumSkillGear(museum, enabledPacks)...)
-
-	itemProcessingDuration := time.Since(timeNow)
-	if itemProcessingStats != nil {
-		itemProcessingStats.LogIfEnabled(itemProcessingDuration)
-	}
 
 	gear := GetGear(processedItems, allItems)
 	accessories := GetAccessories(userProfile, processedItems)
@@ -235,14 +224,13 @@ type processedInventory struct {
 }
 
 // processInventories processes each inventory's items, one inventory per core at a time. On one core (a prefork
-// child), or while item processing stats are on, which aren't safe for concurrent use, it runs them one after
-// another with one NEU cache, as before.
-func processInventories(inventories []processedInventory, neuItemCache map[string]models.NEUItem, itemStats *statsItems.ItemProcessingStats, enabledPacks []string) []processedInventory {
+// child) it runs them one after another with one NEU cache.
+func processInventories(inventories []processedInventory, neuItemCache map[string]models.NEUItem, enabledPacks []string) []processedInventory {
 	process := func(inventory *processedInventory, cache map[string]models.NEUItem) {
-		inventory.processed = statsItems.ProcessItemsWithNEUCacheAndStats(inventory.items, inventory.id, cache, itemStats, enabledPacks)
+		inventory.processed = statsItems.ProcessItemsWithNEUCache(inventory.items, inventory.id, cache, enabledPacks)
 	}
 
-	if runtime.GOMAXPROCS(0) == 1 || itemStats != nil || len(inventories) < 2 {
+	if runtime.GOMAXPROCS(0) == 1 || len(inventories) < 2 {
 		for i := range inventories {
 			process(&inventories[i], neuItemCache)
 		}

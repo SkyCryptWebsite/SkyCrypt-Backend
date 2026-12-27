@@ -90,18 +90,13 @@ func buildInventory(ctx context.Context, uuid string, profileId string, enabledP
 		tabs = append(tabs, encoded)
 		return nil
 	}
-	var itemProcessingStats *statsItems.ItemProcessingStats
-	if statsItems.ItemProcessingDebugEnabled() {
-		itemProcessingStats = statsItems.NewItemProcessingStats("inventory", uuid, profile.ProfileID, enabledPacks)
-	}
 	neuItemCache := map[string]models.NEUItem{}
 
 	// The museum tab is built separately; run it alongside decoding the other inventories, which happens in one
 	// batched call.
 	type museumTabResult struct {
-		body  []byte
-		strip time.Duration
-		err   error
+		body []byte
+		err  error
 	}
 	museumCh := make(chan museumTabResult, 1)
 	go func() {
@@ -112,7 +107,7 @@ func buildInventory(ctx context.Context, uuid string, profileId string, enabledP
 			}
 			museumCh <- result
 		}()
-		result.body, result.strip, result.err = museumTab(ctx, profileMuseum[uuid], enabledPacks)
+		result.body, result.err = museumTab(ctx, profileMuseum[uuid], enabledPacks)
 	}()
 	decodedInventories := stats.GetInventories(&userProfile, constants.INVENTORY_ORDER)
 
@@ -134,20 +129,15 @@ func buildInventory(ctx context.Context, uuid string, profileId string, enabledP
 				}
 				continue
 			}
-			if museum.strip > 0 {
-				itemProcessingStats.RecordStripDuration(museum.strip)
-			}
 			tabs = append(tabs, museum.body)
 			continue
 		} else if inventoryId == "sacks" {
 			itemSlice := decodedInventories["sacks"]
 			sackItems := userProfile.Inventory.Sacks
 
-			parsedSacks := statsItems.ProcessItemsWithNEUCacheAndStats(itemSlice, "sacks", neuItemCache, itemProcessingStats, enabledPacks)
+			parsedSacks := statsItems.ProcessItemsWithNEUCache(itemSlice, "sacks", neuItemCache, enabledPacks)
 			processedSacks := statsItems.ProcessSacks(parsedSacks, sackItems)
-			stripStart := time.Now()
 			strippedItems := statsItems.StripItems(&processedSacks)
-			itemProcessingStats.RecordStripDuration(time.Since(stripStart))
 
 			if err := addTab(models.Inventory{
 				Name:           inventoryData.Name,
@@ -166,10 +156,8 @@ func buildInventory(ctx context.Context, uuid string, profileId string, enabledP
 		}
 
 		inventoryItems := decodedInventories[inventoryId]
-		processedItems := statsItems.ProcessItemsWithNEUCacheAndStats(inventoryItems, inventoryId, neuItemCache, itemProcessingStats, enabledPacks)
-		stripStart := time.Now()
+		processedItems := statsItems.ProcessItemsWithNEUCache(inventoryItems, inventoryId, neuItemCache, enabledPacks)
 		strippedItems := statsItems.StripItems(&processedItems)
-		itemProcessingStats.RecordStripDuration(time.Since(stripStart))
 		if strings.HasSuffix(inventoryId, "inventory") { // Move hotbar to end of inventory
 			if len(strippedItems) > 9 {
 				strippedItems = append(strippedItems[9:], strippedItems[:9]...)
@@ -186,9 +174,6 @@ func buildInventory(ctx context.Context, uuid string, profileId string, enabledP
 		}
 	}
 
-	if itemProcessingStats != nil {
-		itemProcessingStats.LogIfEnabled(time.Since(itemProcessingStats.Started))
-	}
 	return joinJSONArray(tabs), nil
 }
 

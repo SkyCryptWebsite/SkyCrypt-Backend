@@ -169,7 +169,6 @@ func NewTextureApplyContext(enabledPacksParam ...[]string) TextureApplyContext {
 		EnabledPackIDs: enabledPackIDs,
 		EnabledPackSet: enabledPackSet(enabledPackIDs),
 		PackSignature:  signature,
-		Stats:          &TextureApplyStats{},
 	}
 }
 

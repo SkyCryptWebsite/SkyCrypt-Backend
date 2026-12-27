@@ -513,9 +513,11 @@ func TestApplyTextureRendersVanillaBlockModelWithNoCustomPacks(t *testing.T) {
 	}
 	customResourceRenderer = renderer
 
+	renderAttempts := 0
 	textureCtx := NewTextureApplyContext([]string{})
+	textureCtx.RenderAttempts = &renderAttempts
 	texture := ApplyTextureInput(ItemTextureInput{ID: "minecraft:stone"}, textureCtx)
-	if textureCtx.Stats.RenderAttempts == 0 {
+	if renderAttempts == 0 {
 		t.Fatal("vanilla-only context skipped runtime rendering")
 	}
 	if texture.TexturePack != "vanilla" {
