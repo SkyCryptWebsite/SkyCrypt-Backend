@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -194,7 +195,7 @@ func TestRenderItemHandlesKnownSkyBlockItem(t *testing.T) {
 		"TEST_SKYBLOCK_ITEM": {
 			SkyblockID: "TEST_SKYBLOCK_ITEM",
 			Material:   "APPLE",
-			ItemId:     constants.BUKKIT_TO_ID["APPLE"],
+			ItemId:     mbr.BUKKIT_TO_ID["APPLE"],
 		},
 	})
 	itemTextureCache["TEST_SKYBLOCK_ITEM"] = AppliedItemTexture{
@@ -376,7 +377,7 @@ func TestRenderItemUsesVanillaHypixelItemModel(t *testing.T) {
 			SkyblockID: "TEST_BAMBOO_MODEL",
 			Material:   "SKULL_ITEM",
 			ItemModel:  "minecraft:bamboo",
-			ItemId:     constants.BUKKIT_TO_ID["SKULL_ITEM"],
+			ItemId:     mbr.BUKKIT_TO_ID["SKULL_ITEM"],
 			Damage:     3,
 		},
 	})
@@ -401,7 +402,7 @@ func TestRenderItemUsesCustomHypixelItemModel(t *testing.T) {
 			SkyblockID: "TEST_ARACK_MODEL",
 			Material:   "IRON_SWORD",
 			ItemModel:  "hypixel_skyblock:item/combat_1/arack",
-			ItemId:     constants.BUKKIT_TO_ID["IRON_SWORD"],
+			ItemId:     mbr.BUKKIT_TO_ID["IRON_SWORD"],
 		},
 	})
 	itemTextureCache["hypixel_skyblock:item/combat_1/arack"] = AppliedItemTexture{
@@ -426,7 +427,7 @@ func TestRenderItemFallsBackWhenHypixelItemModelIsMissing(t *testing.T) {
 			SkyblockID: "TEST_MISSING_MODEL",
 			Material:   "APPLE",
 			ItemModel:  "missing_namespace:item/does_not_exist",
-			ItemId:     constants.BUKKIT_TO_ID["APPLE"],
+			ItemId:     mbr.BUKKIT_TO_ID["APPLE"],
 		},
 	})
 	itemTextureCache["TEST_MISSING_MODEL"] = AppliedItemTexture{
@@ -450,7 +451,7 @@ func TestRenderItemMissingModelUsesSkullFallback(t *testing.T) {
 			SkyblockID: "TEST_MODEL_SKULL",
 			Material:   "SKULL_ITEM",
 			ItemModel:  "missing_namespace:item/does_not_exist",
-			ItemId:     constants.BUKKIT_TO_ID["SKULL_ITEM"],
+			ItemId:     mbr.BUKKIT_TO_ID["SKULL_ITEM"],
 			Damage:     3,
 			TextureId:  "test-head-hash",
 		},

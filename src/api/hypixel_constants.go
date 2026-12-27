@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 	jsoniter "github.com/json-iterator/go"
 )
 
@@ -172,7 +173,7 @@ func processItems(items *[]models.HypixelItem) map[string]models.ProcessedHypixe
 			Material:          item.Material,
 			ItemModel:         item.ItemModel,
 			Name:              item.Name,
-			ItemId:            constants.BUKKIT_TO_ID[item.Material],
+			ItemId:            mbr.BUKKIT_TO_ID[item.Material],
 			Rarity:            strings.ToLower(item.Rarity),
 			Damage:            int(item.Damage),
 			Texture:           texture,
@@ -209,8 +210,8 @@ func processCollections(collections map[string]models.HypixelCollection) models.
 			}
 
 			textureID := collectionId
-			if numericID := constants.BUKKIT_TO_ID[strings.ToUpper(baseCollectionID)]; numericID != 0 {
-				textureID = constants.GetVanillaItemId(constants.ItemModel{
+			if numericID := mbr.BUKKIT_TO_ID[strings.ToUpper(baseCollectionID)]; numericID != 0 {
+				textureID = mbr.GetVanillaItemId(mbr.ItemModel{
 					NumericId:  numericID,
 					ItemDamage: itemDamage,
 				})

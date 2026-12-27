@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
 )
@@ -231,7 +232,7 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			damage = *item.Damage
 		}
 
-		itemId := constants.GetVanillaItemId(constants.ItemModel{
+		itemId := mbr.GetVanillaItemId(mbr.ItemModel{
 			// ItemId:     item.Tag.ItemModel,
 			NumericId:  numericId,
 			ItemDamage: damage,

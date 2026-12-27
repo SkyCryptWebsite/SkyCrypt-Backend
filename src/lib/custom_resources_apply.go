@@ -13,6 +13,7 @@ import (
 	"time"
 
 	mr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer"
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 
 	"skycrypt/src/constants"
@@ -149,7 +150,7 @@ func cachedStableSkyBlockTexture(skyblockID string, textureCtx TextureApplyConte
 func itemTextureInputRenderMap(input ItemTextureInput) map[string]any {
 	id := normalizeMinecraftItemID(input.ID)
 	if id == "" && input.NumericID > 0 {
-		if mapped := constants.GetVanillaItemId(constants.ItemModel{NumericId: input.NumericID, ItemDamage: input.Damage}); mapped != "" {
+		if mapped := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: input.NumericID, ItemDamage: input.Damage}); mapped != "" {
 			id = "minecraft:" + mapped
 		}
 	}
@@ -786,7 +787,7 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 	}
 
 	if input.NumericID > 0 && shouldUseLegacyNumericFallback(id) {
-		textureID := constants.GetVanillaItemId(constants.ItemModel{
+		textureID := mbr.GetVanillaItemId(mbr.ItemModel{
 			NumericId:  input.NumericID,
 			ItemDamage: input.Damage,
 		})

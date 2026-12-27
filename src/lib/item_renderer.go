@@ -13,6 +13,8 @@ import (
 	"skycrypt/src/utility"
 	"strings"
 	"time"
+
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 )
 
 type RedirectError struct {
@@ -198,9 +200,9 @@ func neuMinecraftItemID(minecraftID string, itemModel string, damage int) (strin
 	if lookupID == "SKULL" {
 		lookupID = "SKULL_ITEM"
 	}
-	numericID := constants.BUKKIT_TO_ID[lookupID]
+	numericID := mbr.BUKKIT_TO_ID[lookupID]
 	if numericID != 0 {
-		if mappedID := constants.GetVanillaItemId(constants.ItemModel{NumericId: numericID, ItemDamage: damage}); mappedID != "" {
+		if mappedID := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: numericID, ItemDamage: damage}); mappedID != "" {
 			normalizedID = "minecraft:" + mappedID
 		}
 	}
@@ -223,7 +225,7 @@ func skyBlockTextureCandidates(itemData models.ProcessedHypixelItem, damage int)
 		neuItemModel = neuItem.NBT.ItemModel
 	}
 
-	vanillaItemID := constants.GetVanillaItemId(constants.ItemModel{NumericId: itemData.ItemId, ItemDamage: itemDamage})
+	vanillaItemID := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: itemData.ItemId, ItemDamage: itemDamage})
 	if vanillaItemID == "" {
 		vanillaItemID = strings.ToLower(itemData.Material)
 	}
@@ -258,9 +260,9 @@ func vanillaTextureCandidate(itemID string, damage int) (map[string]any, error) 
 		return nil, fmt.Errorf("couldn't find the texture")
 	}
 
-	numericID := constants.BUKKIT_TO_ID[strings.ToUpper(vanillaID)]
+	numericID := mbr.BUKKIT_TO_ID[strings.ToUpper(vanillaID)]
 	if numericID != 0 {
-		mappedID := constants.GetVanillaItemId(constants.ItemModel{NumericId: numericID, ItemDamage: damage, ItemId: vanillaID})
+		mappedID := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: numericID, ItemDamage: damage, ItemId: vanillaID})
 		if mappedID != "" {
 			vanillaID = mappedID
 		}
