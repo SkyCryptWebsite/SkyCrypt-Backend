@@ -151,7 +151,6 @@ func withRenderItemGlobals(t testing.TB) {
 	previousItems := constants.ItemsSnapshot()
 	previousCache := itemTextureCache
 	previousOrderedCache := orderedTextureCache
-	previousRenderedIndex := renderedSkyBlockIndex
 	previousRenderedCacheDir := renderedTextureIndexCacheDir
 	previousRenderedReload := renderedTextureIndexLastLazyReload
 	previousRenderedModTime := renderedTextureIndexLastDirModTime
@@ -164,7 +163,6 @@ func withRenderItemGlobals(t testing.TB) {
 	itemTextureCache = map[string]AppliedItemTexture{}
 	orderedTextureCache = map[string]AppliedItemTexture{}
 	itemTextureResolutionGroup = singleflight.Group{}
-	renderedSkyBlockIndex = map[string]struct{}{}
 	renderedTextureIndexCacheDir = ""
 	renderedTextureIndexLastLazyReload = time.Time{}
 	renderedTextureIndexLastDirModTime = time.Time{}
@@ -177,7 +175,6 @@ func withRenderItemGlobals(t testing.TB) {
 		constants.SetItems(previousItems)
 		itemTextureCache = previousCache
 		orderedTextureCache = previousOrderedCache
-		renderedSkyBlockIndex = previousRenderedIndex
 		renderedTextureIndexCacheDir = previousRenderedCacheDir
 		renderedTextureIndexLastLazyReload = previousRenderedReload
 		renderedTextureIndexLastDirModTime = previousRenderedModTime
@@ -202,12 +199,16 @@ func TestRenderItemHandlesKnownSkyBlockItem(t *testing.T) {
 		Texture: testDomain() + "/assets/resourcepacks/Vanilla/assets/minecraft/textures/item/apple.png",
 	}
 
-	textureBytes, err := RenderItem("TEST_SKYBLOCK_ITEM", nil, false)
+	texture, err := ResolveItemTexture("TEST_SKYBLOCK_ITEM", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
+	}
+	textureBytes, err := RenderResolvedItemTexture(texture)
+	if err != nil {
+		t.Fatalf("RenderResolvedItemTexture returned error: %v", err)
 	}
 	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+		t.Fatal("RenderResolvedItemTexture returned empty texture bytes")
 	}
 }
 
@@ -295,7 +296,7 @@ func TestItemTextureCandidatesFallBackToNEU(t *testing.T) {
 	if modelInput.ItemModel != "minecraft:player_head" || modelInput.SkyBlockID != "KUUDRA_TIER_KEY" {
 		t.Fatalf("model NEU input = %#v", modelInput)
 	}
-	fallback := skullFallbackTexture(modelInput, NewTextureApplyContext([]string{"FSR"}))
+	fallback := skullFallbackTexture(modelInput)
 	if !strings.Contains(fallback.Texture, "/api/head/bfd3e71838c0e76f890213120b4ce7449577736604338a8d28b4c86db2547e71") {
 		t.Fatalf("KUUDRA_TIER_KEY fallback = %#v", fallback)
 	}
@@ -385,12 +386,12 @@ func TestRenderItemUsesVanillaHypixelItemModel(t *testing.T) {
 		Texture: testDomain() + "/assets/resourcepacks/Vanilla/assets/minecraft/textures/item/bamboo.png",
 	}
 
-	textureBytes, err := RenderItem("TEST_BAMBOO_MODEL", nil, false)
+	texture, err := ResolveItemTexture("TEST_BAMBOO_MODEL", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
@@ -410,12 +411,12 @@ func TestRenderItemUsesCustomHypixelItemModel(t *testing.T) {
 		TexturePack: "HYPIXEL_PACK",
 	}
 
-	textureBytes, err := RenderItem("TEST_ARACK_MODEL", nil, false)
+	texture, err := ResolveItemTexture("TEST_ARACK_MODEL", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
@@ -434,12 +435,12 @@ func TestRenderItemFallsBackWhenHypixelItemModelIsMissing(t *testing.T) {
 		Texture: testDomain() + "/assets/resourcepacks/Vanilla/assets/minecraft/textures/item/apple.png",
 	}
 
-	textureBytes, err := RenderItem("TEST_MISSING_MODEL", nil, false)
+	texture, err := ResolveItemTexture("TEST_MISSING_MODEL", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
@@ -457,10 +458,14 @@ func TestRenderItemMissingModelUsesSkullFallback(t *testing.T) {
 		},
 	})
 
-	_, err := RenderItem("TEST_MODEL_SKULL", nil, false)
+	texture, err := ResolveItemTexture("TEST_MODEL_SKULL", nil)
+	if err != nil {
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
+	}
+	_, err = RenderResolvedItemTexture(texture)
 	redirectErr, ok := err.(RedirectError)
 	if !ok {
-		t.Fatalf("RenderItem error = %v, want RedirectError", err)
+		t.Fatalf("RenderResolvedItemTexture error = %v, want RedirectError", err)
 	}
 	if !strings.Contains(redirectErr.URL, "/api/head/test-head-hash") {
 		t.Fatalf("redirect URL = %q", redirectErr.URL)
@@ -470,12 +475,12 @@ func TestRenderItemMissingModelUsesSkullFallback(t *testing.T) {
 func TestRenderItemHandlesBukkitItemWithDamage(t *testing.T) {
 	withRenderItemGlobals(t)
 
-	textureBytes, err := RenderItem("INK_SACK:10", nil, false)
+	texture, err := ResolveItemTexture("INK_SACK:10", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
@@ -486,24 +491,24 @@ func TestRenderItemHandlesLowercaseMinecraftItemID(t *testing.T) {
 		Texture: testDomain() + "/assets/resourcepacks/Vanilla/assets/minecraft/textures/item/apple.png",
 	}
 
-	textureBytes, err := RenderItem("chest", nil, false)
+	texture, err := ResolveItemTexture("chest", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
 func TestRenderItemHandlesModelOnlyMinecraftItemID(t *testing.T) {
 	withRenderItemGlobals(t)
 
-	textureBytes, err := RenderItem("minecraft:polished_diorite", nil, false)
+	texture, err := ResolveItemTexture("minecraft:polished_diorite", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
@@ -940,45 +945,11 @@ func TestLazyRefreshMissingDirectoryPreservesMemory(t *testing.T) {
 	}
 }
 
-func TestResolveItemTextureSingleflightDeduplicatesConcurrentResolution(t *testing.T) {
-	withRenderItemGlobals(t)
-
-	var calls atomic.Int32
-	resolve := func() (AppliedItemTexture, error) {
-		calls.Add(1)
-		time.Sleep(10 * time.Millisecond)
-		return AppliedItemTexture{Texture: "cached-texture", TexturePack: "HYPIXEL_PLUS"}, nil
-	}
-
-	const workers = 32
-	var waitGroup sync.WaitGroup
-	waitGroup.Add(workers)
-	for range workers {
-		go func() {
-			defer waitGroup.Done()
-			texture, err := resolveItemTextureSingleflight("shared-key", resolve)
-			if err != nil || texture.Texture != "cached-texture" {
-				t.Errorf("singleflight result = %#v, %v", texture, err)
-			}
-		}()
-	}
-	waitGroup.Wait()
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("resolver calls = %d, want 1", got)
-	}
-	if _, err := resolveItemTextureSingleflight("shared-key", resolve); err != nil {
-		t.Fatal(err)
-	}
-	if got := calls.Load(); got != 2 {
-		t.Fatalf("sequential resolver calls = %d, want 2", got)
-	}
-}
-
 func TestItemTextureResolutionCacheKeyPreservesPackOrder(t *testing.T) {
 	withRenderItemGlobals(t)
 
-	first := itemTextureResolutionCacheKey("TEST_ITEM", 0, []string{"FSR", "HYPIXEL_PLUS"}, false)
-	second := itemTextureResolutionCacheKey("TEST_ITEM", 0, []string{"HYPIXEL_PLUS", "FSR"}, false)
+	first := itemTextureResolutionCacheKey("TEST_ITEM", 0, []string{"FSR", "HYPIXEL_PLUS"})
+	second := itemTextureResolutionCacheKey("TEST_ITEM", 0, []string{"HYPIXEL_PLUS", "FSR"})
 	if first == second {
 		t.Fatalf("different pack orders produced the same cache key: %q", first)
 	}
@@ -987,15 +958,8 @@ func TestItemTextureResolutionCacheKeyPreservesPackOrder(t *testing.T) {
 func BenchmarkApplyTextureInputCachedModels_1600Items(b *testing.B) {
 	withRenderItemGlobals(b)
 
-	packIDs := []string{"HYPIXEL_PLUS"}
-	textureCtx := TextureApplyContext{
-		EnabledPackIDs:       packIDs,
-		EnabledPackSet:       enabledPackSet(packIDs),
-		PackSignature:        orderedPackSignature(packIDs),
-		Domain:               testDomain(),
-		DisableRuntimeRender: true,
-		DisableStats:         true,
-	}
+	textureCtx := NewTextureApplyContext([]string{"HYPIXEL_PLUS"})
+	textureCtx.DisableRuntimeRender = true
 	inputs := make([]ItemTextureInput, 1600)
 	for index := range inputs {
 		skyBlockID := "BENCH_CACHED_MODEL_" + strconv.Itoa(index)
@@ -1106,35 +1070,35 @@ func readAppliedTextureBytes(t *testing.T, cacheDir string, texture AppliedItemT
 func TestRenderItemHandlesChestAsRenderedModel(t *testing.T) {
 	withRenderItemGlobals(t)
 
-	textureBytes, err := RenderItem("chest", nil, false)
+	texture, err := ResolveItemTexture("chest", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
 func TestRenderItemHandlesEnderChestAsRenderedModel(t *testing.T) {
 	withRenderItemGlobals(t)
 
-	textureBytes, err := RenderItem("ender_chest", nil, false)
+	texture, err := ResolveItemTexture("ender_chest", nil)
 	if err != nil {
-		t.Fatalf("RenderItem returned error: %v", err)
+		t.Fatalf("ResolveItemTexture returned error: %v", err)
 	}
-	if len(textureBytes) == 0 {
-		t.Fatal("RenderItem returned empty texture bytes")
+	if texture.Texture == "" {
+		t.Fatal("ResolveItemTexture returned an empty texture")
 	}
 }
 
 func TestRenderItemRejectsUnknownOrEmptyItemID(t *testing.T) {
 	withRenderItemGlobals(t)
 
-	if _, err := RenderItem("", nil, false); err == nil {
-		t.Fatal("RenderItem empty ID returned nil error")
+	if _, err := ResolveItemTexture("", nil); err == nil {
+		t.Fatal("ResolveItemTexture empty ID returned nil error")
 	}
-	if _, err := RenderItem("NOT_A_REAL_ITEM", nil, false); err == nil {
-		t.Fatal("RenderItem unknown ID returned nil error")
+	if _, err := ResolveItemTexture("NOT_A_REAL_ITEM", nil); err == nil {
+		t.Fatal("ResolveItemTexture unknown ID returned nil error")
 	}
 }
 

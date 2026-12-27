@@ -28,7 +28,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -582,9 +581,6 @@ func To3DHead(img image.Image) *image.RGBA {
 }
 
 var imageCache sync.Map
-var imageCacheEntries atomic.Int64
-
-const imageCacheMaxEntries int64 = 1024
 
 func loadImage(path string) (image.Image, error) {
 	if cached, ok := imageCache.Load(path); ok {
@@ -604,11 +600,7 @@ func loadImage(path string) (image.Image, error) {
 		return nil, err
 	}
 
-	if imageCacheEntries.Load() < imageCacheMaxEntries {
-		if _, loaded := imageCache.LoadOrStore(path, img); !loaded {
-			imageCacheEntries.Add(1)
-		}
-	}
+	imageCache.Store(path, img)
 	return img, nil
 }
 

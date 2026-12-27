@@ -58,7 +58,7 @@ func TestQueuedRenderMatchesInlineRender(t *testing.T) {
 		Tag:        &skycrypttypes.Tag{ExtraAttributes: &skycrypttypes.ExtraAttributes{Id: "ASPECT_OF_THE_END"}},
 	}
 	textureCtx := NewTextureApplyContext([]string{"HYPIXEL_PACK"})
-	inline, inlineReason, ok := runtimeRenderTexture(renderer, input, normalizeTextureApplyContext(textureCtx), nil)
+	inline, inlineReason, ok := runtimeRenderTexture(renderer, input, textureCtx, nil)
 	if !ok || !strings.Contains(inline.Texture, "/cache/rendered/") {
 		t.Fatalf("inline render failed: %#v %s", inline, inlineReason)
 	}

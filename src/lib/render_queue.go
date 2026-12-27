@@ -160,16 +160,12 @@ func renderQueuedJob(client *redis.Client, payload []byte) {
 	if err := json.Unmarshal(payload, &job); err != nil {
 		return
 	}
-	if err := ensureCustomResourceRenderer(); err != nil {
-		return
-	}
 	renderer := currentCustomResourceRenderer()
 	if renderer == nil {
 		return
 	}
 
-	textureCtx := normalizeTextureApplyContext(NewTextureApplyContext(job.EnabledPackIDs))
-	texture, reason, ok := runtimeRenderTexture(renderer, job.Input, textureCtx, nil)
+	texture, reason, ok := runtimeRenderTexture(renderer, job.Input, NewTextureApplyContext(job.EnabledPackIDs), nil)
 	result, err := json.Marshal(renderResult{Texture: texture, Reason: reason, OK: ok})
 	if err != nil {
 		return

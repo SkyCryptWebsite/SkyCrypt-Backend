@@ -452,20 +452,8 @@ func publicCacheTextureURL(texturePath string) string {
 	if texturePath == "" {
 		return ""
 	}
-	if strings.HasPrefix(texturePath, "http://") || strings.HasPrefix(texturePath, "https://") {
-		return texturePath
-	}
 
 	normalizedPath := filepath.ToSlash(texturePath)
-	if strings.HasPrefix(normalizedPath, "/cache/") {
-		return utility.GetDomain() + normalizedPath
-	}
-	if strings.HasPrefix(normalizedPath, "cache/") {
-		return fmt.Sprintf("%s/%s", utility.GetDomain(), normalizedPath)
-	}
-	if strings.HasPrefix(normalizedPath, "rendered/") {
-		return fmt.Sprintf("%s/cache/%s", utility.GetDomain(), normalizedPath)
-	}
 	if cacheIndex := strings.Index(normalizedPath, "/cache/"); cacheIndex >= 0 {
 		return utility.GetDomain() + normalizedPath[cacheIndex:]
 	}

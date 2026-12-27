@@ -51,7 +51,7 @@ func TestTextureApplyContextPreservesEnabledOrder(t *testing.T) {
 }
 
 func TestTextureApplyContextPreservesVanillaOnlyPreference(t *testing.T) {
-	context := normalizeTextureApplyContext(NewTextureApplyContext([]string{}))
+	context := NewTextureApplyContext([]string{})
 	if context.EnabledPackIDs == nil || len(context.EnabledPackIDs) != 0 {
 		t.Fatalf("EnabledPackIDs = %#v, want non-nil empty slice", context.EnabledPackIDs)
 	}
@@ -110,20 +110,6 @@ func TestSkyBlockCacheDoesNotReuseDifferentItemsGenericModelTexture(t *testing.T
 	}, context)
 	if ok {
 		t.Fatal("HYPERION reused a generic texture cached for another SkyBlock item")
-	}
-}
-
-func TestCachedTextureLookupDoesNotLeakAcrossPackOrders(t *testing.T) {
-	useTextureCache(t, map[string]AppliedItemTexture{
-		"FSR,HYPIXEL_PLUS|skyblock:ORDERED_CACHE": {
-			Texture:     "fsr-texture",
-			TexturePack: "FSR",
-		},
-	})
-
-	context := NewTextureApplyContext([]string{"HYPIXEL_PLUS", "FSR"})
-	if texture, ok := cachedTextureForStableKey("skyblock:ORDERED_CACHE", context.PackSignature, context.EnabledPackIDs, context.EnabledPackSet); ok {
-		t.Fatalf("unexpected cross-order cache hit: %#v", texture)
 	}
 }
 
@@ -197,7 +183,7 @@ func TestApplyTextureInputIgnoresDisabledPackSkullCache(t *testing.T) {
 		Texture:    "process-disabled-skull-hash",
 	}, context)
 
-	want := context.Domain + "/api/head/process-disabled-skull-hash"
+	want := testDomain() + "/api/head/process-disabled-skull-hash"
 	if texture.Texture != want || texture.TexturePack != "" {
 		t.Fatalf("texture = %#v, want head fallback %q", texture, want)
 	}
@@ -220,7 +206,7 @@ func TestApplyTextureInputRejectsGenericPackedSkullCache(t *testing.T) {
 		Texture:    "process-real-skull-hash",
 	}, context)
 
-	want := context.Domain + "/api/head/process-real-skull-hash"
+	want := testDomain() + "/api/head/process-real-skull-hash"
 	if texture.Texture != want || texture.TexturePack != "" {
 		t.Fatalf("texture = %#v, want real head fallback %q", texture, want)
 	}
@@ -276,7 +262,7 @@ func TestApplyTextureInputRejectsVanillaCustomSkullCache(t *testing.T) {
 				Texture:    "burning-kuudra-core-hash",
 			}, context)
 
-			want := context.Domain + "/api/head/burning-kuudra-core-hash"
+			want := testDomain() + "/api/head/burning-kuudra-core-hash"
 			if texture.Texture != want || texture.TexturePack != "" {
 				t.Fatalf("texture = %#v, want head fallback %q", texture, want)
 			}

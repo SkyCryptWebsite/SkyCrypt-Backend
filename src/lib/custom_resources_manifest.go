@@ -15,9 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	notenoughupdates "skycrypt/src/NotEnoughUpdates"
 	"skycrypt/src/constants"
-	"skycrypt/src/models"
 	"skycrypt/src/utility"
 )
 
@@ -56,29 +54,6 @@ func preRenderSkyBlockItemIDs() []string {
 			}
 		}
 	}
-
-	notenoughupdates.CACHED_NEU_ITEMS.Range(func(key, value any) bool {
-		if keyID, ok := key.(string); ok {
-			addID(keyID)
-		}
-
-		switch item := value.(type) {
-		case models.NEUItem:
-			addID(item.NEUId)
-			if item.NBT.ExtraAttributes != nil {
-				addID(item.NBT.ExtraAttributes.Id)
-			}
-		case *models.NEUItem:
-			if item != nil {
-				addID(item.NEUId)
-				if item.NBT.ExtraAttributes != nil {
-					addID(item.NBT.ExtraAttributes.Id)
-				}
-			}
-		}
-
-		return true
-	})
 
 	return itemIDs
 }
@@ -463,27 +438,18 @@ func renderedPackFiles(names []string, packIDs []string) []string {
 	return files
 }
 
-// removeRenderedFiles deletes renders by name and returns how many were there.
-func removeRenderedFiles(renderedDir string, names []string) (int, error) {
-	removed := 0
+// removeRenderedFiles deletes renders by name.
+func removeRenderedFiles(renderedDir string, names []string) error {
 	for _, name := range names {
 		// The names can come from the manifest file.
 		if name != filepath.Base(name) || !isRenderedTextureName(name) {
 			continue
 		}
-		if err := os.Remove(filepath.Join(renderedDir, name)); err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return removed, err
+		if err := os.Remove(filepath.Join(renderedDir, name)); err != nil && !os.IsNotExist(err) {
+			return err
 		}
-		removed++
 	}
-	return removed, nil
-}
-
-func renderedOutputPathKey(path string) string {
-	return filepath.Clean(strings.TrimSpace(path))
+	return nil
 }
 
 func packIDFromRenderedFilename(fileName string) string {
@@ -515,13 +481,6 @@ func LoadRenderedTextureIndex(cacheDir string) (int, error) {
 }
 
 func loadRenderedTextureIndex(cacheDir string, store func(*textureCacheBatch)) (int, error) {
-	if strings.TrimSpace(cacheDir) == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return 0, fmt.Errorf("failed to get current working directory: %v", err)
-		}
-		cacheDir = filepath.Join(cwd, "cache")
-	}
 	rememberRenderedTextureIndexCacheDir(cacheDir)
 	batch := newTextureCacheBatch()
 
@@ -683,8 +642,8 @@ func setReplacedRenders(names []string) {
 	replacedRenders.Store(&replaced)
 }
 
-// readRenderedTextureNames lists the finished .webp renders in renderedDir, without the replaced ones. Readdirnames skips the per-entry structs and the
-// sort os.ReadDir does, which add up for a directory this size.
+// readRenderedTextureNames lists the finished .webp renders in renderedDir, without the replaced ones. Readdirnames
+// skips the per-entry structs os.ReadDir makes, which add up for a directory this size.
 func readRenderedTextureNames(renderedDir string) ([]string, error) {
 	dir, err := os.Open(renderedDir)
 	if err != nil {
@@ -755,7 +714,7 @@ func indexRenderedTextureFile(batch *textureCacheBatch, renderedDir string, file
 		Texture:     publicCacheTextureURL(filepath.Join(renderedDir, fileName)),
 		TexturePack: texturePack,
 	}
-	if texture.Texture == "" || isStaleVanillaChestParticleRender(texture.Texture) {
+	if texture.Texture == "" {
 		return false
 	}
 	// A SkyBlock render only stands for that SkyBlock item. Indexing it under the generic itemmodel/mc keys made
@@ -790,28 +749,18 @@ func validRenderedTexturePackID(packID string, knownPacks map[string]struct{}) b
 }
 
 func rememberRenderedTextureIndexCacheDir(cacheDir string) {
-	cacheDir = strings.TrimSpace(cacheDir)
-	if cacheDir == "" {
-		return
-	}
 	renderedTextureIndexReloadMu.Lock()
 	renderedTextureIndexCacheDir = cacheDir
 	renderedTextureIndexReloadMu.Unlock()
 }
 
 func recordRenderedTextureIndexDirectoryState(cacheDir string) {
-	cacheDir = strings.TrimSpace(cacheDir)
 	modTime := time.Time{}
-	if cacheDir != "" {
-		if info, err := os.Stat(filepath.Join(cacheDir, "rendered")); err == nil {
-			modTime = info.ModTime()
-		}
+	if info, err := os.Stat(filepath.Join(cacheDir, "rendered")); err == nil {
+		modTime = info.ModTime()
 	}
 
 	renderedTextureIndexReloadMu.Lock()
-	if cacheDir != "" {
-		renderedTextureIndexCacheDir = cacheDir
-	}
 	renderedTextureIndexLastDirModTime = modTime
 	renderedTextureIndexLastLazyReload = time.Now()
 	renderedTextureIndexReloadInFlight = false

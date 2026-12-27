@@ -45,7 +45,7 @@ func registerItem(humaAPI huma.API) {
 		Tags:        []string{"Rendering"},
 		Responses:   responses,
 	}, func(_ context.Context, in *ResolveInput) (*bodyOutput[itemTextureResolution], error) {
-		texture, err := lib.ResolveItemTexture(in.ItemID, in.packs(), false)
+		texture, err := lib.ResolveItemTexture(in.ItemID, in.packs())
 		if err != nil {
 			return nil, NewAPIError(fiber.StatusInternalServerError, codeRenderFailed, "The item texture could not be resolved or rendered.")
 		}
@@ -71,10 +71,10 @@ func registerItem(humaAPI huma.API) {
 		Tags:      []string{"Rendering"},
 		Responses: responses,
 	}, func(_ context.Context, in *ItemInput) (*imageOutput, error) {
-		texture, err := lib.ResolveItemTexture(in.ItemID, in.enabledPacks, false)
+		texture, err := lib.ResolveItemTexture(in.ItemID, in.enabledPacks)
 		var textureBytes []byte
 		if err == nil {
-			textureBytes, err = lib.RenderResolvedItemTexture(texture, false)
+			textureBytes, err = lib.RenderResolvedItemTexture(texture)
 		}
 		if err != nil {
 			if redirectErr, ok := err.(lib.RedirectError); ok {

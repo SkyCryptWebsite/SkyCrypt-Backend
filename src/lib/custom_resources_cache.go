@@ -3,7 +3,6 @@ package lib
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -170,48 +169,15 @@ func NewTextureApplyContext(enabledPacksParam ...[]string) TextureApplyContext {
 		EnabledPackIDs: enabledPackIDs,
 		EnabledPackSet: enabledPackSet(enabledPackIDs),
 		PackSignature:  signature,
-		Domain:         utility.GetDomain(),
 		Stats:          &TextureApplyStats{},
 	}
 }
 
-func normalizeTextureApplyContext(textureCtx TextureApplyContext) TextureApplyContext {
-	if textureCtx.EnabledPackIDs == nil {
-		textureCtx.EnabledPackIDs = defaultResourcePackIDs()
-	} else {
-		textureCtx.EnabledPackIDs = NormalizeEnabledPacks(textureCtx.EnabledPackIDs)
-	}
-	if textureCtx.EnabledPackSet == nil {
-		textureCtx.EnabledPackSet = enabledPackSet(textureCtx.EnabledPackIDs)
-	}
-	if textureCtx.PackSignature == "" {
-		textureCtx.PackSignature = orderedPackSignature(textureCtx.EnabledPackIDs)
-	}
-	if textureCtx.Domain == "" {
-		textureCtx.Domain = utility.GetDomain()
-	}
-	if textureCtx.DisableStats {
-		textureCtx.Stats = nil
-	} else if textureCtx.Stats == nil {
-		textureCtx.Stats = &TextureApplyStats{}
-	}
-	return textureCtx
-}
-
 func cachedItemTexture(id string, textureCtx TextureApplyContext) (AppliedItemTexture, bool) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return AppliedItemTexture{}, false
-	}
-
 	return cachedTextureForStableKey("skyblock:"+id, textureCtx.PackSignature, textureCtx.EnabledPackIDs, textureCtx.EnabledPackSet, id)
 }
 
 func cachedTextureForStableKey(stableKey string, packSignature string, enabledPackIDs []string, enabledPacks map[string]struct{}, legacyKeys ...string) (AppliedItemTexture, bool) {
-	stableKey = strings.TrimSpace(stableKey)
-	if stableKey == "" {
-		return AppliedItemTexture{}, false
-	}
 	if len(enabledPackIDs) == 0 {
 		return cachedTextureByKey(textureCacheKey("vanilla", stableKey), enabledPacks)
 	}
@@ -225,13 +191,12 @@ func cachedTextureForStableKey(stableKey string, packSignature string, enabledPa
 }
 
 func cachedTextureForStableKeyInMemory(stableKey string, packSignature string, enabledPackIDs []string, enabledPacks map[string]struct{}, legacyKeys ...string) (AppliedItemTexture, bool) {
-	seenKeys := map[string]struct{}{}
-	if texture, ok := cachedTextureByKeyOnce(textureCacheKey(packSignature, stableKey), enabledPacks, seenKeys); ok {
+	if texture, ok := cachedTextureByKey(textureCacheKey(packSignature, stableKey), enabledPacks); ok {
 		return texture, true
 	}
 
 	for _, packID := range enabledPackIDs {
-		if texture, ok := cachedTextureByPackVariant(packID, stableKey, enabledPacks, seenKeys); ok {
+		if texture, ok := cachedTextureByPackVariant(packID, stableKey, enabledPacks); ok {
 			return texture, true
 		}
 		if packAwaitsRenders(packID) {
@@ -242,7 +207,7 @@ func cachedTextureForStableKeyInMemory(stableKey string, packSignature string, e
 
 	if packSignature == defaultPackSignature() {
 		for _, legacyKey := range legacyKeys {
-			if texture, ok := cachedTextureByKeyOnce(legacyKey, enabledPacks, seenKeys); ok {
+			if texture, ok := cachedTextureByKey(legacyKey, enabledPacks); ok {
 				return texture, true
 			}
 		}
@@ -250,26 +215,9 @@ func cachedTextureForStableKeyInMemory(stableKey string, packSignature string, e
 	return AppliedItemTexture{}, false
 }
 
-func cachedTextureByKeyOnce(key string, enabledPacks map[string]struct{}, seenKeys map[string]struct{}) (AppliedItemTexture, bool) {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return AppliedItemTexture{}, false
-	}
-	if _, seen := seenKeys[key]; seen {
-		return AppliedItemTexture{}, false
-	}
-	seenKeys[key] = struct{}{}
-	return cachedTextureByKey(key, enabledPacks)
-}
-
-func cachedTextureByPackVariant(packID string, stableKey string, enabledPacks map[string]struct{}, seenKeys map[string]struct{}) (AppliedItemTexture, bool) {
-	packID = strings.TrimSpace(packID)
-	if packID == "" {
-		return AppliedItemTexture{}, false
-	}
-
+func cachedTextureByPackVariant(packID string, stableKey string, enabledPacks map[string]struct{}) (AppliedItemTexture, bool) {
 	for _, alias := range texturePackAliases(packID) {
-		texture, ok := cachedTextureByKeyOnce(textureCacheKey(alias, stableKey), enabledPacks, seenKeys)
+		texture, ok := cachedTextureByKey(textureCacheKey(alias, stableKey), enabledPacks)
 		if !ok {
 			continue
 		}
@@ -282,11 +230,6 @@ func cachedTextureByPackVariant(packID string, stableKey string, enabledPacks ma
 }
 
 func cachedTextureByKey(key string, enabledPacks map[string]struct{}) (AppliedItemTexture, bool) {
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return AppliedItemTexture{}, false
-	}
-
 	itemTextureCacheMu.RLock()
 	texture := textureCacheFor(key)[key]
 	itemTextureCacheMu.RUnlock()
@@ -307,37 +250,23 @@ func setCachedTextureForStableKey(packSignature string, stableKey string, textur
 // textureCacheBatch collects cache writes off-lock, so loading the whole rendered index takes each lock once instead
 // of once per file.
 type textureCacheBatch struct {
-	textures    map[string]AppliedItemTexture
-	skyblockIDs map[string]struct{}
+	textures map[string]AppliedItemTexture
 }
 
 func newTextureCacheBatch() *textureCacheBatch {
-	return &textureCacheBatch{textures: map[string]AppliedItemTexture{}, skyblockIDs: map[string]struct{}{}}
+	return &textureCacheBatch{textures: map[string]AppliedItemTexture{}}
 }
 
 func (b *textureCacheBatch) set(packSignature string, stableKey string, texture AppliedItemTexture) {
-	stableKey = strings.TrimSpace(stableKey)
-	if stableKey == "" || texture.Texture == "" || isStaleVanillaChestParticleRender(texture.Texture) {
+	if texture.Texture == "" {
 		return
 	}
-	packSignature = strings.TrimSpace(packSignature)
-	if packSignature == "" {
-		packSignature = strings.ToLower(strings.TrimSpace(texture.TexturePack))
-	}
-	if packSignature == "" {
-		packSignature = defaultPackSignature()
-	}
-
 	b.textures[textureCacheKey(packSignature, stableKey)] = texture
 	for _, alias := range texturePackAliases(texture.TexturePack) {
 		b.textures[textureCacheKey(alias, stableKey)] = texture
 	}
 	if skyblockID := strings.TrimPrefix(stableKey, "skyblock:"); skyblockID != stableKey && skyblockID != "" {
 		b.textures[skyblockID] = texture
-		b.skyblockIDs[renderedSkyBlockIndexKey(packSignature, skyblockID)] = struct{}{}
-		if texture.TexturePack != "" && !strings.EqualFold(texture.TexturePack, packSignature) {
-			b.skyblockIDs[renderedSkyBlockIndexKey(strings.TrimSpace(texture.TexturePack), skyblockID)] = struct{}{}
-		}
 	}
 }
 
@@ -352,13 +281,6 @@ func (b *textureCacheBatch) apply(clearPackSignatures bool) {
 		textureCacheFor(key)[key] = texture
 	}
 	itemTextureCacheMu.Unlock()
-
-	if len(b.skyblockIDs) == 0 {
-		return
-	}
-	renderedSkyBlockIndexMu.Lock()
-	maps.Copy(renderedSkyBlockIndex, b.skyblockIDs)
-	renderedSkyBlockIndexMu.Unlock()
 }
 
 // replace makes the batch the whole cache, dropping every other entry.
@@ -376,10 +298,6 @@ func (b *textureCacheBatch) replace() {
 	itemTextureCache = textures
 	orderedTextureCache = ordered
 	itemTextureCacheMu.Unlock()
-
-	renderedSkyBlockIndexMu.Lock()
-	renderedSkyBlockIndex = b.skyblockIDs
-	renderedSkyBlockIndexMu.Unlock()
 }
 
 func itemTextureCacheLen() int {
@@ -659,32 +577,9 @@ func shouldUseLegacyNumericFallback(id string) bool {
 }
 
 func textureCacheKey(packSignature string, stableKey string) string {
-	packSignature = strings.TrimSpace(packSignature)
-	if packSignature == "" {
-		packSignature = defaultPackSignature()
-	}
 	return packSignature + "|" + stableKey
 }
 
 func validCachedTexture(texture AppliedItemTexture, enabledPacks map[string]struct{}) bool {
-	return texture.Texture != "" && texturePackEnabled(texture.TexturePack, enabledPacks) && !isStaleVanillaChestParticleRender(texture.Texture)
-}
-
-func isStaleVanillaChestParticleRender(texture string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(texture))
-	if normalized == "" || !strings.Contains(normalized, "/cache/rendered/") {
-		return false
-	}
-
-	staleMarkers := []string{
-		"model=minecraft_item_chest__tex1=minecraft_block_oak_planks",
-		"model=minecraft_item_ender_chest__tex1=minecraft_block_obsidian",
-		"model=minecraft_item_trapped_chest__tex1=minecraft_block_oak_planks",
-	}
-	for _, marker := range staleMarkers {
-		if strings.Contains(normalized, marker) {
-			return true
-		}
-	}
-	return false
+	return texture.Texture != "" && texturePackEnabled(texture.TexturePack, enabledPacks)
 }
