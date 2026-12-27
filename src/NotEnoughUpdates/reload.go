@@ -16,7 +16,7 @@ func reloadParsedRepository() error {
 
 func repoHead() string {
 	cmd := exec.Command("git", "rev-parse", "--short", "HEAD")
-	cmd.Dir = "NotEnoughUpdates-REPO"
+	cmd.Dir = repoDir
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
