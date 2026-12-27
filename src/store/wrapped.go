@@ -63,10 +63,13 @@ type activityJSON struct {
 		} `json:"pets"`
 	} `json:"player_stats"`
 	MiningCore struct {
-		Mithril  looseNumber `json:"powder_mithril_total"`
-		Gemstone looseNumber `json:"powder_gemstone_total"`
-		Glacite  looseNumber `json:"powder_glacite_total"`
-		Crystals map[string]struct {
+		Mithril       looseNumber `json:"powder_mithril"`
+		MithrilSpent  looseNumber `json:"powder_spent_mithril"`
+		Gemstone      looseNumber `json:"powder_gemstone"`
+		GemstoneSpent looseNumber `json:"powder_spent_gemstone"`
+		Glacite       looseNumber `json:"powder_glacite"`
+		GlaciteSpent  looseNumber `json:"powder_spent_glacite"`
+		Crystals      map[string]struct {
 			Placed looseNumber `json:"total_placed"`
 		} `json:"crystals"`
 	} `json:"mining_core"`
@@ -100,9 +103,9 @@ func (a *activityJSON) values() map[string]int64 {
 	set("dungeons:secrets", a.Dungeons.Secrets)
 	set("mythological:kills", a.PlayerStats.MythologicalKills.Kills)
 	set("combat:highest_crit", a.PlayerStats.HighestCrit)
-	set("powder:mithril", a.MiningCore.Mithril)
-	set("powder:gemstone", a.MiningCore.Gemstone)
-	set("powder:glacite", a.MiningCore.Glacite)
+	set("powder:mithril", collectedPowder(a.MiningCore.Mithril, a.MiningCore.MithrilSpent))
+	set("powder:gemstone", collectedPowder(a.MiningCore.Gemstone, a.MiningCore.GemstoneSpent))
+	set("powder:glacite", collectedPowder(a.MiningCore.Glacite, a.MiningCore.GlaciteSpent))
 	runs := looseNumber(math.Inf(1))
 	for _, crystal := range nucleusCrystals {
 		runs = min(runs, a.MiningCore.Crystals[crystal].Placed)
@@ -127,6 +130,14 @@ func (a *activityJSON) values() map[string]int64 {
 	set("chocolate:total", a.Events.Easter.Chocolate)
 	set("pets:xp", a.PlayerStats.Pets.XP)
 	return values
+}
+
+// collectedPowder follows getPowderAmount in src/stats/mining.go, which says why powder_{type}_total can't be used.
+func collectedPowder(powder, spent looseNumber) looseNumber {
+	if powder < spent {
+		return powder + spent
+	}
+	return powder
 }
 
 func roundStat(value float64) int64 {
@@ -336,7 +347,8 @@ func runWrappedCopy() {
 }
 
 func copyIntoWrapped(ctx context.Context) error {
-	const state = "copy of stored players"
+	// The first copy stored the wrong powder, so it runs again under a new name.
+	const state = "copy of stored players 2"
 	if at, err := wrapped.State(ctx, state); err != nil || at == wrappedCopyDone {
 		return err
 	}
