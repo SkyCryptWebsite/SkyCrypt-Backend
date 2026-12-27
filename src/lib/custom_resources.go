@@ -95,12 +95,9 @@ type resourcePackMeta struct {
 }
 
 type renderedResourcePackManifest struct {
-	SchemaVersion   int                         `json:"schemaVersion"`
-	GeneratedAtUnix int64                       `json:"generatedAtUnix"`
-	RendererModule  string                      `json:"rendererModule"`
-	ItemIDHash      string                      `json:"itemIdHash"`
-	ItemIDCount     int                         `json:"itemIdCount"`
-	Packs           []renderedResourcePackEntry `json:"packs"`
+	SchemaVersion  int                         `json:"schemaVersion"`
+	RendererModule string                      `json:"rendererModule"`
+	Packs          []renderedResourcePackEntry `json:"packs"`
 	// ReplacedFiles are renders the last pre-render replaced while the server was running; the next start deletes them.
 	ReplacedFiles []string `json:"replacedFiles,omitempty"`
 }
@@ -207,7 +204,7 @@ type skyBlockPreRender struct {
 // nil. It also deletes what must not be served any more, so it has to run before the server listens.
 func prepareSkyBlockPreRender(config customResourceRendererSettings, itemIDs []string) (*skyBlockPreRender, error) {
 	renderedDir := filepath.Join(config.CacheDir, "rendered")
-	manifest, err := buildRenderedResourcePackManifest(config.ResourcePacksPath, itemIDs)
+	manifest, err := buildRenderedResourcePackManifest(config.ResourcePacksPath)
 	if err != nil {
 		return nil, fmt.Errorf("[CUSTOM_RESOURCES] Failed to build resource pack pre-render manifest: %v", err)
 	}
@@ -291,7 +288,6 @@ func (p *skyBlockPreRender) run() error {
 			p.manifest.Packs[i].RenderedCount = renderedCounts[canonicalPackAlias(pack.ID)]
 		}
 	}
-	p.manifest.GeneratedAtUnix = time.Now().Unix()
 	if err := writeRenderedResourcePackManifest(p.config.CacheDir, p.manifest); err != nil {
 		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to write resource pack pre-render manifest: %v", err)
 	}

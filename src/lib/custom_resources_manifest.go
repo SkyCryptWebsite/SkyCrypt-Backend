@@ -60,18 +60,15 @@ func renderedResourcePackManifestPath(cacheDir string) string {
 	return filepath.Join(cacheDir, "rendered", renderedResourcePackManifestFileName)
 }
 
-func buildRenderedResourcePackManifest(resourcePacksPath string, itemIDs []string) (renderedResourcePackManifest, error) {
+func buildRenderedResourcePackManifest(resourcePacksPath string) (renderedResourcePackManifest, error) {
 	packs, err := renderedResourcePackEntries(resourcePacksPath)
 	if err != nil {
 		return renderedResourcePackManifest{}, err
 	}
-	itemIDHash, itemIDCount := resourcePackItemIDHash(itemIDs)
 
 	return renderedResourcePackManifest{
 		SchemaVersion:  renderedResourcePackManifestSchemaVersion,
 		RendererModule: renderedResourcePackManifestRendererModule,
-		ItemIDHash:     itemIDHash,
-		ItemIDCount:    itemIDCount,
 		Packs:          packs,
 	}, nil
 }
@@ -256,30 +253,6 @@ func optionalFileSHA256(path string) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func resourcePackItemIDHash(itemIDs []string) (string, int) {
-	seen := map[string]struct{}{}
-	normalized := make([]string, 0, len(itemIDs))
-	for _, id := range itemIDs {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		normalized = append(normalized, id)
-	}
-	sort.Strings(normalized)
-
-	hash := sha256.New()
-	for _, id := range normalized {
-		_, _ = hash.Write([]byte(id))
-		_, _ = hash.Write([]byte{0})
-	}
-	return hex.EncodeToString(hash.Sum(nil)), len(normalized)
-}
-
 func readRenderedResourcePackManifest(cacheDir string) (*renderedResourcePackManifest, error) {
 	manifestBytes, err := os.ReadFile(renderedResourcePackManifestPath(cacheDir))
 	if err != nil {
@@ -351,9 +324,6 @@ func packsToPreRender(current renderedResourcePackManifest, saved *renderedResou
 		return changed, strings.Join(reasons, ", ")
 	}
 
-	if strings.TrimSpace(saved.ItemIDHash) != current.ItemIDHash || saved.ItemIDCount != current.ItemIDCount {
-		return nil, "resource packs current; SkyBlock item IDs changed and will render lazily"
-	}
 	return nil, "manifest current"
 }
 
