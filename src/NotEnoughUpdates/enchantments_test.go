@@ -25,6 +25,7 @@ func TestParseMaxEnchants(t *testing.T) {
 		}
 	}
 	book("SHARPNESS;1", "§8Combinable in Anvil", "", "§9Sharpness I")
+	book("SHARPNESS;7", "§8Combinable in Anvil", "", "§9Sharpness VII")
 	book("EXPERTISE;1", "§8Combinable in Anvil", "", "§9Expertise I", "§8Kill 50 Sea Creatures for Tier II", "§8Kill 2,5k Sea Creatures for Tier X")
 	book("EFFICIENCY;5", "§8Combinable in Anvil", "", "§9Efficiency V", " §7- Enchantment Table (§aI-V§7)", " §7- §5Silex§7 (§aVI-X§7)")
 	book("SCUBA;1", "§8Combinable in Anvil", "", "§9Scuba I")
@@ -35,10 +36,7 @@ func TestParseMaxEnchants(t *testing.T) {
 	}
 
 	t.Chdir(dir)
-	got, err := parseMaxEnchants(map[string][]string{
-		"SHARPNESS;1":    {"SHARPNESS;2", "SHARPNESS;7"},
-		"ADAPTIVE_BOOTS": {"STARRED_ADAPTIVE_BOOTS"},
-	})
+	got, err := parseMaxEnchants()
 	if err != nil {
 		t.Fatal(err)
 	}

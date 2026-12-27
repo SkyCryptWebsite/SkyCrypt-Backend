@@ -125,7 +125,7 @@ func TestLeaderboardsRankEveryStat(t *testing.T) {
 		t.Errorf("fastest time raw = %d, want 200000", entries[0].Raw)
 	}
 
-	// The coop board sums every active member's collection.
+	// The coop board sums every member's collection.
 	coopBoard := board(t, ctx, "coop_collection:WHEAT", "all")
 	if len(coopBoard) != 1 || !coopBoard[0].Profile || coopBoard[0].Raw != 150 || len(coopBoard[0].Members) != 2 {
 		t.Fatalf("coop board = %+v", coopBoard)
@@ -140,7 +140,7 @@ func TestLeaderboardsRankEveryStat(t *testing.T) {
 	}
 	foundCoop := false
 	for _, r := range ranks[0].Ranks {
-		if r.Key == "coop_collection:WHEAT" && r.Profile && r.Rank == 1 {
+		if r.Key == "coop_collection:WHEAT" && r.Rank == 1 {
 			foundCoop = true
 		}
 	}
@@ -510,5 +510,45 @@ func TestLeaderboardReadsDoNotExhaustThePool(t *testing.T) {
 			}
 			cancel()
 		}
+	}
+}
+
+func TestCoopTotalsKeepFormerMembers(t *testing.T) {
+	ctx := testDatabase(t)
+	testRedis(t, ctx)
+
+	member := func(wheat, social int, rest string) string {
+		return fmt.Sprintf(`{"collection":{"WHEAT":%d},"player_data":{"experience":{"SKILL_SOCIAL":%d}},"inventory":{}%s}`, wheat, social, rest)
+	}
+	body := `{"success":true,"profiles":[` + profileJSON(coop, "Apple", "", true, map[string]string{
+		alice: member(100, 30, ""),
+		bob:   member(50, 20, `,"profile":{"deletion_notice":{"timestamp":1}}`),
+	}) + `]}`
+	if err := storeProfiles(ctx, alice, []byte(body), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]int64{"coop_collection:WHEAT": 150, "coop_skill:social": 50, "skill:social": 30} {
+		if got := board(t, ctx, key, "all"); len(got) != 1 || got[0].Raw != want {
+			t.Errorf("%s = %+v, want %d", key, got, want)
+		}
+	}
+}
+
+// Beta and production share one Redis: a rebuild by one version must not make the other's due.
+func TestReadyKeyIsPerVersion(t *testing.T) {
+	ctx := testDatabase(t)
+	testRedis(t, ctx)
+	client, _ := db.Redis()
+	if err := client.Set(ctx, "lb:ready", "1000:3", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rebuildBoards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.Get(ctx, "lb:ready").Val(); got != "1000:3" {
+		t.Errorf("the other version's key is now %q", got)
+	}
+	if page, err := LeaderboardPage(ctx, "skyblock_level", "all", 0, 1); err != nil || !page.Ready {
+		t.Errorf("page = %+v %v, want it ready", page, err)
 	}
 }

@@ -23,4 +23,8 @@ var MOB_NAMES = map[string]string{
 	"zombie_miner":          "Abyssal Miner",
 	"small_mithril_grubber": "Mithril Grubber",
 	"pond_squid_2":          "Plhlegblast",
+	"pond_squid_300":        "Plhlegblast",
+	// Renamed in 0.28. Hypixel kept the ids.
+	"deep_sea_protector": "Outpost Protector",
+	"guardian_defender":  "Hub Guardian",
 }

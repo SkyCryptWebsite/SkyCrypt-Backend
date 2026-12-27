@@ -6,7 +6,6 @@ import (
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
 	"skycrypt/src/utility"
-	"strings"
 	"time"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
@@ -27,7 +26,7 @@ func registerGarden(humaAPI huma.API) {
 		Description: "Returns Garden progression, visitors, crop milestones, composter data, plots, upgrades, and related Garden state for a specific SkyBlock profile.",
 		Tags:        []string{"Stats"},
 		Responses:   responses,
-	}), func(ctx context.Context, in *MemberInput) (*jsonOutput, error) {
+	}), func(ctx context.Context, in *ProfileInput) (*jsonOutput, error) {
 		return gardenResponse(ctx, in.UUID, in.ProfileID)
 	})
 }
@@ -35,8 +34,10 @@ func registerGarden(humaAPI huma.API) {
 func gardenResponse(reqCtx context.Context, uuid string, profileId string) (*jsonOutput, error) {
 	timeNow := time.Now()
 
-	// Members is keyed by the lowercase UUID, and the cache key is lowercased too.
-	uuid = strings.ToLower(uuid)
+	uuid, err := memberUUID(reqCtx, uuid)
+	if err != nil {
+		return nil, err
+	}
 	cacheKey := responseCacheKey("garden", uuid, profileId)
 	if cached := cachedJSON(reqCtx, cacheKey); cached != nil {
 		return cached, nil

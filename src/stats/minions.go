@@ -17,7 +17,7 @@ func getMinionSlots(profile *skycrypttypes.Profile, tiers int) *models.MinionSlo
 	for k := range constants.MINION_SLOTS {
 		keys = append(keys, k)
 	}
-	utility.SortInts(keys)
+	slices.Sort(keys)
 
 	highestKey := keys[0]
 	nextTier := 0
@@ -75,7 +75,7 @@ func getCraftedMinions(profile *skycrypttypes.Profile) map[string][]int {
 	}
 
 	for minionType := range craftedMinions {
-		utility.SortInts(craftedMinions[minionType])
+		slices.Sort(craftedMinions[minionType])
 	}
 
 	return craftedMinions

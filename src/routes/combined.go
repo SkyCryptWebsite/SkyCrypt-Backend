@@ -87,5 +87,5 @@ func computeCombinedContext(ctx context.Context, mowojang *models.MowojangRespon
 		return nil, fmt.Errorf("failed to format members: %v", err)
 	}
 
-	return stats.GetCombined(data.Mowojang, data.Profile, data.Player, data.Member(), data.Museum(), members, enabledPacks)
+	return stats.GetCombined(data.Mowojang, data.Profile, data.Player, data.Member(), data.Museum(), members, enabledPacks), nil
 }

@@ -1,12 +1,14 @@
 package api
 
 import (
+	"net"
 	"net/http"
 	"skycrypt/src/telemetry"
 	"time"
 )
 
 var baseTransport = &http.Transport{
+	DialContext:         (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
 	MaxIdleConns:        100,
 	MaxIdleConnsPerHost: 20,
 	IdleConnTimeout:     90 * time.Second,

@@ -60,18 +60,15 @@ func renderedResourcePackManifestPath(cacheDir string) string {
 	return filepath.Join(cacheDir, "rendered", renderedResourcePackManifestFileName)
 }
 
-func buildRenderedResourcePackManifest(resourcePacksPath string, itemIDs []string) (renderedResourcePackManifest, error) {
+func buildRenderedResourcePackManifest(resourcePacksPath string) (renderedResourcePackManifest, error) {
 	packs, err := renderedResourcePackEntries(resourcePacksPath)
 	if err != nil {
 		return renderedResourcePackManifest{}, err
 	}
-	itemIDHash, itemIDCount := resourcePackItemIDHash(itemIDs)
 
 	return renderedResourcePackManifest{
 		SchemaVersion:  renderedResourcePackManifestSchemaVersion,
 		RendererModule: renderedResourcePackManifestRendererModule,
-		ItemIDHash:     itemIDHash,
-		ItemIDCount:    itemIDCount,
 		Packs:          packs,
 	}, nil
 }
@@ -161,8 +158,7 @@ func resourcePackDirsByCanonicalID(resourcePacksPath string) (map[string]string,
 }
 
 func vanillaResourcePackEntry(resourcePacksPath string) (renderedResourcePackEntry, error) {
-	vanillaDir := filepath.Join(resourcePacksPath, "Vanilla")
-	versionPath := filepath.Join(vanillaDir, "version.txt")
+	versionPath := filepath.Join(resourcePacksPath, "Vanilla", "version.txt")
 	version := ""
 	if versionBytes, err := os.ReadFile(versionPath); err == nil {
 		version = strings.TrimSpace(string(versionBytes))
@@ -174,18 +170,12 @@ func vanillaResourcePackEntry(resourcePacksPath string) (renderedResourcePackEnt
 	if err != nil {
 		return renderedResourcePackEntry{}, err
 	}
-	archiveName, archiveHash, err := resourcePackArchivesFingerprint(vanillaDir)
-	if err != nil {
-		return renderedResourcePackEntry{}, err
-	}
 
 	return renderedResourcePackEntry{
-		ID:          vanillaPackID,
-		Name:        "Vanilla",
-		Version:     version,
-		MetaHash:    versionHash,
-		ArchiveHash: archiveHash,
-		ArchiveName: archiveName,
+		ID:       vanillaPackID,
+		Name:     "Vanilla",
+		Version:  version,
+		MetaHash: versionHash,
 	}, nil
 }
 
@@ -200,7 +190,7 @@ func resourcePackArchivesFingerprint(packDir string) (string, string, error) {
 
 	archiveNames := make([]string, 0, len(files))
 	for _, file := range files {
-		if file.IsDir() || !resourcePackArchiveCandidate(file.Name()) {
+		if file.IsDir() || !strings.EqualFold(filepath.Ext(file.Name()), ".zip") {
 			continue
 		}
 		archiveNames = append(archiveNames, file.Name())
@@ -232,11 +222,6 @@ func resourcePackArchivesFingerprint(packDir string) (string, string, error) {
 	return strings.Join(archiveNames, ","), hex.EncodeToString(combined.Sum(nil)), nil
 }
 
-func resourcePackArchiveCandidate(fileName string) bool {
-	lowerName := strings.ToLower(strings.TrimSpace(fileName))
-	return strings.HasSuffix(lowerName, ".zip") || strings.HasSuffix(lowerName, ".jar")
-}
-
 func optionalFileSHA256(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -254,30 +239,6 @@ func optionalFileSHA256(path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func resourcePackItemIDHash(itemIDs []string) (string, int) {
-	seen := map[string]struct{}{}
-	normalized := make([]string, 0, len(itemIDs))
-	for _, id := range itemIDs {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		normalized = append(normalized, id)
-	}
-	sort.Strings(normalized)
-
-	hash := sha256.New()
-	for _, id := range normalized {
-		_, _ = hash.Write([]byte(id))
-		_, _ = hash.Write([]byte{0})
-	}
-	return hex.EncodeToString(hash.Sum(nil)), len(normalized)
 }
 
 func readRenderedResourcePackManifest(cacheDir string) (*renderedResourcePackManifest, error) {
@@ -351,9 +312,6 @@ func packsToPreRender(current renderedResourcePackManifest, saved *renderedResou
 		return changed, strings.Join(reasons, ", ")
 	}
 
-	if strings.TrimSpace(saved.ItemIDHash) != current.ItemIDHash || saved.ItemIDCount != current.ItemIDCount {
-		return nil, "resource packs current; SkyBlock item IDs changed and will render lazily"
-	}
 	return nil, "manifest current"
 }
 
@@ -386,11 +344,6 @@ func renderedSkyBlockCounts(names []string) map[string]int {
 		}
 	}
 	return counts
-}
-
-func forceSkyBlockPreRender() bool {
-	value := strings.ToLower(strings.TrimSpace(os.Getenv("SKYCRYPT_FORCE_RESOURCEPACK_PRERENDER")))
-	return value == "1" || value == "true" || value == "yes"
 }
 
 func writeRenderedResourcePackManifest(cacheDir string, manifest renderedResourcePackManifest) error {

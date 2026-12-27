@@ -23,44 +23,28 @@ func testDomain() string {
 	return utility.GetDomain()
 }
 
-func TestNormalizeResourcePackJSON(t *testing.T) {
-	packRoot := t.TempDir()
-	modelDir := filepath.Join(packRoot, "Vanilla", "assets", "minecraft", "models", "block")
-	if err := os.MkdirAll(modelDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll() error = %v", err)
-	}
-
-	withTrailer := filepath.Join(modelDir, "fire_floor1.json")
-	if err := os.WriteFile(withTrailer, []byte(`{"parent":"minecraft:block/template_fire_floor"}\n\n// Modified by Oculie\nhttps://modrinth.com/user/Oculie\n`), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	invalid := filepath.Join(modelDir, "invalid.json")
-	if err := os.WriteFile(invalid, []byte(`{"parent":`), 0o644); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	if err := normalizeResourcePackJSON(packRoot); err != nil {
-		t.Fatalf("normalizeResourcePackJSON() error = %v", err)
-	}
-
-	data, err := os.ReadFile(withTrailer)
+// The renderer can't use a pack file that isn't valid JSON, such as one with a credit line after it.
+func TestResourcePackJSONIsValid(t *testing.T) {
+	root, err := appRootDir()
 	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
+		t.Fatal(err)
 	}
-	var decoded map[string]any
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatalf("normalized JSON is invalid: %v", err)
-	}
-	if decoded["parent"] != "minecraft:block/template_fire_floor" {
-		t.Fatalf("normalized parent = %v", decoded["parent"])
-	}
-
-	invalidData, err := os.ReadFile(invalid)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if string(invalidData) != `{"parent":` {
-		t.Fatalf("invalid JSON was unexpectedly changed to %q", invalidData)
+	checked := 0
+	err = filepath.WalkDir(filepath.Join(root, "assets", "resourcepacks"), func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.EqualFold(filepath.Ext(path), ".json") {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if checked++; !json.Valid(data) {
+			t.Errorf("%s is not valid JSON", path)
+		}
+		return nil
+	})
+	if err != nil || checked == 0 {
+		t.Fatalf("checked %d files, err = %v", checked, err)
 	}
 }
 

@@ -48,35 +48,22 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM alpine:latest
 
-ARG SOURCE_COMMIT=""
-# Release shown on the logs, traces and metrics in ClickStack. RELEASE_CHANNEL is "stable" (sky) or "beta" (cupcake).
-ARG RELEASE_VERSION=""
-ARG RELEASE_CHANNEL=""
-
 # Runtime dependencies only:
-#   tini            PID 1 init process — forwards SIGTERM/SIGINT to Fiber so graceful
-#                   shutdown actually runs. Without it Docker sends SIGTERM to a shell
-#                   wrapper, not to ./main, and Fiber's shutdown hook is never called.
-#                   Also reaps zombie child processes.
-#   ca-certificates TLS roots for outbound HTTPS calls (API proxy core functionality)
-#   git             Runtime NotEnoughUpdates-REPO management over HTTPS
-#   openssh-client  Same over SSH (git@github.com remotes)
+#   tini            Reaps the child processes git leaves behind
+#   ca-certificates TLS roots for outbound HTTPS calls
+#   git             Downloads and updates NotEnoughUpdates-REPO over HTTPS
 #   tzdata          Correct timezone handling in Fiber logs and Minecraft event schedules
 #   zstd            Trains the Postgres store's dictionaries and recompresses its blobs at level 19
-RUN apk --no-cache add ca-certificates git openssh-client tini tzdata zstd
+RUN apk --no-cache add ca-certificates git tini tzdata zstd
 
 WORKDIR /app
 
-# Copy assets and other necessary files
-COPY --from=builder /app/main                    ./main
-COPY --from=builder /app/assets                  ./assets
-COPY --from=builder /app/NotEnoughUpdates-REPO   ./NotEnoughUpdates-REPO
-
-RUN mkdir -p cache
+COPY --from=builder /app/main    ./main
+COPY --from=builder /app/assets  ./assets
 
 # ── Go Runtime Tuning ─────────────────────────────────────────────────────────
 #
-# SKYCRYPT_MEMORY_LIMIT
+# SKYCRYPT_MEMORY_LIMIT_GB=7
 #             Go heap budget, leaving the rest of the 8 GiB for native memory,
 #             stacks and buffers.
 #
@@ -85,23 +72,18 @@ RUN mkdir -p cache
 #             faster than at 50. The memory limit above still applies, and makes Go
 #             collect more often as a process gets close to it.
 #
-# GODEBUG=netdns=go,madvdontneed=1
-#             Use the pure-Go DNS resolver and return scavenged pages to Linux
-#             promptly so RSS follows live heap more closely.
-#
+# The release is shown on the logs, traces and metrics in ClickStack. RELEASE_CHANNEL is "stable" (sky) or "beta"
+# (cupcake). These change with every commit, so they come after the layers that don't.
+ARG SOURCE_COMMIT=""
+ARG RELEASE_VERSION=""
+ARG RELEASE_CHANNEL=""
 ENV SOURCE_COMMIT=$SOURCE_COMMIT \
     RELEASE_VERSION=$RELEASE_VERSION \
     RELEASE_CHANNEL=$RELEASE_CHANNEL \
-    SKYCRYPT_MEMORY_LIMIT=7GiB \
-    GOGC=400 \
-    GODEBUG=netdns=go,madvdontneed=1
+    SKYCRYPT_MEMORY_LIMIT_GB=7 \
+    GOGC=400
 
-# Expose port
 EXPOSE 8080
 
-# tini as PID 1.
-# ENTRYPOINT exec form → tini receives signals from Docker/k8s and forwards them
-# to ./main, which triggers Fiber's graceful shutdown (drain in-flight requests,
-# flush Redis pipeline, close connections).
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["./main"]

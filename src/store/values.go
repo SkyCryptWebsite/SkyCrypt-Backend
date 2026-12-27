@@ -335,5 +335,5 @@ func StatKeys(ctx context.Context) ([]string, error) {
 }
 
 // isCoopKey and isGardenKey split a profile record between the two responses that fill it.
-func isCoopKey(key string) bool   { return strings.HasPrefix(key, "coop_collection:") }
+func isCoopKey(key string) bool   { return strings.HasPrefix(key, "coop_") }
 func isGardenKey(key string) bool { return strings.HasPrefix(key, "garden:") }

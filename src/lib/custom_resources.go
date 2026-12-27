@@ -1,9 +1,7 @@
 package lib
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -97,12 +95,9 @@ type resourcePackMeta struct {
 }
 
 type renderedResourcePackManifest struct {
-	SchemaVersion   int                         `json:"schemaVersion"`
-	GeneratedAtUnix int64                       `json:"generatedAtUnix"`
-	RendererModule  string                      `json:"rendererModule"`
-	ItemIDHash      string                      `json:"itemIdHash"`
-	ItemIDCount     int                         `json:"itemIdCount"`
-	Packs           []renderedResourcePackEntry `json:"packs"`
+	SchemaVersion  int                         `json:"schemaVersion"`
+	RendererModule string                      `json:"rendererModule"`
+	Packs          []renderedResourcePackEntry `json:"packs"`
 	// ReplacedFiles are renders the last pre-render replaced while the server was running; the next start deletes them.
 	ReplacedFiles []string `json:"replacedFiles,omitempty"`
 }
@@ -159,9 +154,6 @@ func StartCustomResources() error {
 	if err != nil {
 		return err
 	}
-	if err := normalizeResourcePackJSON(config.ResourcePacksPath); err != nil {
-		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to normalize resource-pack JSON: %v", err)
-	}
 
 	// Creating the renderer wipes an outdated cache folder, so it comes before prepareSkyBlockPreRender reads the folder.
 	renderer, err := newRendererForPackIDs(config.CacheDir, config.ResourcePacksPath, config.AssetsPath, defaultResourcePackIDs(), true)
@@ -212,7 +204,7 @@ type skyBlockPreRender struct {
 // nil. It also deletes what must not be served any more, so it has to run before the server listens.
 func prepareSkyBlockPreRender(config customResourceRendererSettings, itemIDs []string) (*skyBlockPreRender, error) {
 	renderedDir := filepath.Join(config.CacheDir, "rendered")
-	manifest, err := buildRenderedResourcePackManifest(config.ResourcePacksPath, itemIDs)
+	manifest, err := buildRenderedResourcePackManifest(config.ResourcePacksPath)
 	if err != nil {
 		return nil, fmt.Errorf("[CUSTOM_RESOURCES] Failed to build resource pack pre-render manifest: %v", err)
 	}
@@ -230,9 +222,7 @@ func prepareSkyBlockPreRender(config customResourceRendererSettings, itemIDs []s
 	renderedCounts := renderedSkyBlockCounts(names)
 
 	packIDs, reason := packsToPreRender(manifest, saved, renderedCounts)
-	if forceSkyBlockPreRender() {
-		packIDs, reason = defaultResourcePackIDs(), "forced by SKYCRYPT_FORCE_RESOURCEPACK_PRERENDER"
-	} else if manifestErr != nil {
+	if manifestErr != nil {
 		reason = fmt.Sprintf("manifest cannot be read: %v", manifestErr)
 	}
 	if len(packIDs) == 0 {
@@ -296,7 +286,6 @@ func (p *skyBlockPreRender) run() error {
 			p.manifest.Packs[i].RenderedCount = renderedCounts[canonicalPackAlias(pack.ID)]
 		}
 	}
-	p.manifest.GeneratedAtUnix = time.Now().Unix()
 	if err := writeRenderedResourcePackManifest(p.config.CacheDir, p.manifest); err != nil {
 		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to write resource pack pre-render manifest: %v", err)
 	}
@@ -337,38 +326,6 @@ func packRendersReady(packID string) {
 	left := maps.Clone(*awaiting)
 	delete(left, canonicalPackAlias(packID))
 	packsAwaitingRenders.Store(&left)
-}
-
-func normalizeResourcePackJSON(resourcePacksPath string) error {
-	return filepath.WalkDir(resourcePacksPath, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if entry.IsDir() || !strings.EqualFold(filepath.Ext(path), ".json") {
-			return nil
-		}
-
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		var decoded any
-		if json.Unmarshal(data, &decoded) == nil {
-			return nil
-		}
-
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		var firstValue json.RawMessage
-		if err := decoder.Decode(&firstValue); err != nil || !json.Valid(firstValue) {
-			return nil
-		}
-
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(path, append(firstValue, '\n'), info.Mode())
-	})
 }
 
 func newRendererForPackIDs(cacheDir string, resourcePacksPath string, assetsPath string, packIDs []string, preload bool) (*mr.Renderer, error) {

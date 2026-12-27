@@ -149,7 +149,7 @@ profile.cov
 cache/
 
 # Logs
-logs/
+/logs/
 ### Node ###
 node_modules/
 

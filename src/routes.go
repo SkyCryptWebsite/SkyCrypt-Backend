@@ -122,7 +122,7 @@ func SetupRoutes(app *fiber.App) {
 	app.Get("/cache*", static.New("cache", static.Config{MaxAge: 7 * 24 * 60 * 60, ModifyResponse: cacheStaticResponse}))
 
 	if os.Getenv("DEV") != "true" {
-		fmt.Println("[ENVIROMENT] Running in production mode.")
+		fmt.Println("[ENVIRONMENT] Running in production mode.")
 
 		// Weak tags survive the compress middleware, which replaces strong ones with a hash of the compressed body.
 		app.Use(etag.New(etag.Config{Weak: true}))
@@ -135,7 +135,7 @@ func SetupRoutes(app *fiber.App) {
 
 	// Raw routes stay out of the OpenAPI spec.
 	if hypixelsync.ReceiveEnabled() {
-		app.Post(hypixelsync.ReceivePath(), hypixelsync.Handler())
+		app.Post(hypixelsync.ReceivePath, hypixelsync.Handler())
 	}
 
 	humaAPI := routes.NewAPI(app, string(apiReferenceIntro))

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/klauspost/compress/dict"
 )
 
 // Dictionaries are trained from stored blobs, so they match what SkyCrypt actually stores. Measured on 150 real
@@ -54,6 +53,9 @@ func runDictTraining() {
 }
 
 func maybeTrainDict(ctx context.Context, kind int16) error {
+	if _, err := exec.LookPath("zstd"); err != nil {
+		return nil // runArchive says so in the log
+	}
 	pool := postgres()
 
 	var latestID int32
@@ -93,7 +95,7 @@ func maybeTrainDict(ctx context.Context, kind int16) error {
 		return err
 	}
 	start := time.Now()
-	trained, err := trainDict(samples, id, size)
+	trained, err := trainWithZstdCommand(samples, id, size)
 	if err != nil {
 		return err
 	}
@@ -108,8 +110,8 @@ func maybeTrainDict(ctx context.Context, kind int16) error {
 	return nil
 }
 
-// dictSamples returns random stored blobs of kind, unpacked to what gets compressed and cut into chunks. Both
-// trainers only look at the start of each sample, so chunks let them see whole bundles.
+// dictSamples returns random stored blobs of kind, unpacked to what gets compressed and cut into chunks. The
+// trainer only looks at the start of each sample, so chunks let it see whole bundles.
 func dictSamples(ctx context.Context, kind int16) ([][]byte, error) {
 	query, args := `SELECT codec, data FROM blobs WHERE kind = $1 AND bytes > 0 ORDER BY random() LIMIT $2`, []any{kind, trainSampleRows}
 	if kind == kindPlayer {
@@ -139,19 +141,6 @@ func dictSamples(ctx context.Context, kind int16) ([][]byte, error) {
 		total += len(packed)
 	}
 	return samples, rows.Err()
-}
-
-// trainDict uses the zstd command when it is installed, which made dictionaries about 10% better than the Go
-// builder in the same measurement, and the Go builder otherwise.
-func trainDict(samples [][]byte, id int32, size int) ([]byte, error) {
-	if _, err := exec.LookPath("zstd"); err == nil {
-		if trained, err := trainWithZstdCommand(samples, id, size); err == nil {
-			return trained, nil
-		} else {
-			fmt.Printf("[STORE] zstd --train failed, using the Go builder: %v\n", err)
-		}
-	}
-	return dict.BuildZstdDict(samples, dict.Options{MaxDictSize: size, HashBytes: 6, ZstdDictID: uint32(id)})
 }
 
 func trainWithZstdCommand(samples [][]byte, id int32, size int) ([]byte, error) {

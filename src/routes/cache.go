@@ -11,7 +11,6 @@ import (
 	"skycrypt/src/api"
 	"skycrypt/src/db"
 	"skycrypt/src/lib"
-	"strconv"
 	"strings"
 	"time"
 
@@ -174,19 +173,10 @@ var responseGroup singleflight.Group
 
 // A build parses a multi-MB profile and decodes its inventories, allocating tens of MB. More
 // builds than the cores can run don't finish sooner, they only multiply memory; extra builds wait for a slot.
-var buildSlots = make(chan struct{}, maxConcurrentBuilds())
+var buildSlots = make(chan struct{}, max(8, 2*runtime.GOMAXPROCS(0)))
 
 // errServerBusy is a build that waited for a slot until its deadline.
 var errServerBusy = errors.New("the server is busy; try again shortly")
-
-// maxConcurrentBuilds is SKYCRYPT_MAX_BUILDS: profile builds that run at once. The default is twice the cores, at
-// least 8.
-func maxConcurrentBuilds() int {
-	if n, err := strconv.Atoi(os.Getenv("SKYCRYPT_MAX_BUILDS")); err == nil && n > 0 {
-		return n
-	}
-	return max(8, 2*runtime.GOMAXPROCS(0))
-}
 
 // sharedResponseTimeout bounds a shared build, which no single caller can cancel.
 const sharedResponseTimeout = 60 * time.Second

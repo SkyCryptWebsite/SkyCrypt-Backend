@@ -45,7 +45,7 @@ var (
 const defaultMowojangTimeout = 1500 * time.Millisecond
 
 // mowojangTimeout is SKYCRYPT_MOWOJANG_TIMEOUT (such as "800ms"), or the default. It is read on first use rather
-// than at package init, which runs before main loads .env.
+// than at package init, which can run before utility loads .env.
 var mowojangTimeout = sync.OnceValue(func() time.Duration {
 	if value := strings.TrimSpace(os.Getenv("SKYCRYPT_MOWOJANG_TIMEOUT")); value != "" {
 		if timeout, err := time.ParseDuration(value); err == nil && timeout > 0 {
@@ -164,7 +164,7 @@ func fetchUUID(ctx context.Context, username string, shouldThrowError bool) (str
 		return "", nil
 	}
 
-	cacheMowojangIdentity(ctx, post.Name, post.UUID, string(body), true)
+	cacheMowojangIdentity(ctx, post.Name, post.UUID, string(body))
 
 	return post.UUID, nil
 }
@@ -433,7 +433,7 @@ func resolvePlayerByUUIDFreshContext(ctx context.Context, uuid string) (*models.
 		return &post, fmt.Errorf("%w: error parsing Mojang JSON: %v", ErrUpstream, err)
 	}
 
-	cacheMowojangIdentity(ctx, post.Name, post.UUID, string(body), true)
+	cacheMowojangIdentity(ctx, post.Name, post.UUID, string(body))
 
 	return &post, nil
 }
@@ -445,7 +445,9 @@ func getUUIDFromMojangContext(ctx context.Context, username string, shouldThrowE
 			_ = resp.Body.Close()
 		}
 		// Both mowojang and Mojang failed: the last known identity is better than none.
-		if uuid, _, _, ok := store.LookupUUID(ctx, username); ok {
+		storedCtx, cancel := storedReadContext(ctx)
+		defer cancel()
+		if uuid, _, _, ok := store.LookupUUID(storedCtx, username); ok {
 			return uuid, nil
 		}
 		if err == nil {
@@ -498,7 +500,7 @@ func getUUIDFromMojangContext(ctx context.Context, username string, shouldThrowE
 		return "", nil
 	}
 
-	cacheMowojangIdentity(ctx, mojangResp.Name, mojangResp.ID, "", true)
+	cacheMowojangIdentity(ctx, mojangResp.Name, mojangResp.ID, "")
 
 	return mojangResp.ID, nil
 }
@@ -509,7 +511,9 @@ func resolvePlayerFromMojangContext(ctx context.Context, uuid string) (*models.M
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
-		if name, ok := store.LookupName(ctx, uuid); ok {
+		storedCtx, cancel := storedReadContext(ctx)
+		defer cancel()
+		if name, ok := store.LookupName(storedCtx, uuid); ok {
 			// Kept briefly, so the rest of this build and the next few requests don't ask Mojang again while it is
 			// failing or rate limiting.
 			usernameLocalCache.Set(fmt.Sprintf("username:%s", uuid), name, storedNameCacheTTL)
@@ -554,7 +558,7 @@ func resolvePlayerFromMojangContext(ctx context.Context, uuid string) (*models.M
 	}
 
 	mojangBytes, _ := json.Marshal(mojangResp)
-	cacheMowojangIdentity(ctx, mojangResp.Name, mojangResp.ID, string(mojangBytes), true)
+	cacheMowojangIdentity(ctx, mojangResp.Name, mojangResp.ID, string(mojangBytes))
 
 	return post, nil
 }
@@ -575,11 +579,11 @@ func mojangNotFound(status int) bool {
 	return status == http.StatusNotFound || status == http.StatusNoContent || status == http.StatusBadRequest
 }
 
-func cacheMowojangIdentity(ctx context.Context, name string, uuid string, body string, includeFullResponse bool) {
+func cacheMowojangIdentity(ctx context.Context, name string, uuid string, body string) {
 	if name == "" || uuid == "" {
 		return
 	}
-	if body == "" && includeFullResponse {
+	if body == "" {
 		var json = jsoniter.ConfigCompatibleWithStandardLibrary
 		bodyBytes, err := json.Marshal(models.MowojangResponse{
 			UUID: uuid,
@@ -598,12 +602,8 @@ func cacheMowojangIdentity(ctx context.Context, name string, uuid string, body s
 	uuidLocalCache.Set(fmt.Sprintf("uuid:%s", strings.ToLower(name)), uuid, identityCacheTTL)
 	if body != "" {
 		values[fmt.Sprintf("mowojang:%s", uuid)] = body
-		if includeFullResponse {
-			uuidKey := fmt.Sprintf("mowojangUUID:%s", uuid)
-			usernameKey := fmt.Sprintf("mowojangUsername:%s", strings.ToLower(name))
-			values[uuidKey] = body
-			values[usernameKey] = body
-		}
+		values[fmt.Sprintf("mowojangUUID:%s", uuid)] = body
+		values[fmt.Sprintf("mowojangUsername:%s", strings.ToLower(name))] = body
 	}
 	_ = redis.SetManyContext(ctx, values, 24*60*60)
 

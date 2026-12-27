@@ -26,6 +26,7 @@ func packFiles() map[string]string {
 		itemPath:      `{"model":{"type":"minecraft:model","model":"hypixel_skyblock:item/sword"}}`,
 		"assets/hypixel_skyblock/models/item/sword.json":  `{}`,
 		"assets/hypixel_skyblock/textures/item/sword.png": "png",
+		"assets/hypixel_skyblock/sounds/sword.ogg":        "ogg",
 	}
 }
 
@@ -134,6 +135,9 @@ func TestUpdateInstallsNewPack(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "assets/hypixel_skyblock/items/item/removed.json")); !os.IsNotExist(err) {
 		t.Fatalf("file the new pack doesn't have is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "assets/hypixel_skyblock/sounds")); !os.IsNotExist(err) {
+		t.Fatalf("sounds were unpacked: %v", err)
 	}
 
 	if _, err := update(t.Context(), server.Client(), server.URL+"/packs", dir, 0); err != nil {

@@ -51,7 +51,10 @@ var verboseLogging bool
 var armorHexColorsEnabled bool
 
 func init() {
-	_ = godotenv.Load()
+	// The error can quote the file, so it isn't printed.
+	if godotenv.Load() != nil {
+		fmt.Println("[SKYCRYPT] No readable .env file, relying on environment variables")
+	}
 	domain = os.Getenv("DOMAIN")
 	if domain == "" {
 		if os.Getenv("DEV") == "true" {
@@ -425,11 +428,6 @@ func RoundFloat(value float64, precision int) float64 {
 	}
 	pow := math.Pow(10, float64(precision))
 	return math.Round(value*pow) / pow
-}
-
-func SortInts(slice []int) []int {
-	sort.Ints(slice)
-	return slice
 }
 
 func SortSlice[T any](slice []T, less func(i, j int) bool) {

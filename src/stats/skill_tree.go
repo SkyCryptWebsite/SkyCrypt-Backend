@@ -135,13 +135,15 @@ func getSkillTree(userProfile *skycrypttypes.Member, SKILL_TREE_CONSTANTS map[st
 		LispParser.SetEnv("potm", float64(potmLevel))
 	}
 
+	rows := 0
 	perkAt := make(map[[2]int]string, len(SKILL_TREE_CONSTANTS))
 	for pId, perk := range SKILL_TREE_CONSTANTS {
 		perkAt[[2]int{perk.X, perk.Y}] = pId
+		rows = max(rows, perk.Y+1)
 	}
 
 	skillTreePerks := userProfile.SkillTree.Nodes[skillName].Levels
-	for y := range skillLevel.MaxLevel {
+	for y := range rows {
 		for x := range 9 {
 			if x == 0 || x == 8 {
 				output = append(output, models.ProcessedItem{})

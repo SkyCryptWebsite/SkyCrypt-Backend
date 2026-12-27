@@ -6,6 +6,7 @@ import (
 	"skycrypt/src/api"
 	"skycrypt/src/db"
 	"skycrypt/src/models"
+	"skycrypt/src/stats"
 	"skycrypt/src/utility"
 	"time"
 
@@ -84,10 +85,11 @@ const pricesUnavailableDescription = "PRICES_UNAVAILABLE or API_KEY_VERIFICATION
 
 const networthCacheTTLSeconds = 5 * 60
 
-// networthTotals are the two totals /embed shows.
+// networthTotals are the two totals /embed shows, and whether they are missing the player's items.
 type networthTotals struct {
 	Normal      float64
 	NonCosmetic float64
+	NoInventory bool
 }
 
 // profileNetworth calculates normal and non-cosmetic networth for a profile member, cached by resolved IDs so
@@ -108,12 +110,16 @@ func profileNetworth(ctx context.Context, data *profileData) ([]byte, networthTo
 		bankBalance = *data.Profile.Banking.Balance
 	}
 
-	calculator, err := skyhelpernetworthgo.NewProfileNetworthCalculator(data.Member(), data.Museum(), bankBalance)
+	member := data.Member()
+	calculator, err := skyhelpernetworthgo.NewProfileNetworthCalculator(member, data.Museum(), bankBalance)
 	if err != nil {
 		return nil, networthTotals{}, err
 	}
 
 	networth, nonCosmeticNetworth := calculator.GetNetworthAndNonCosmetic(skyhelpernetworthgo.NetworthOptions{OnlyNetworth: true})
+
+	noInventory := !stats.HasInventory(member)
+	networth.NoInventory, nonCosmeticNetworth.NoInventory = noInventory, noInventory
 
 	var json = jsoniter.ConfigCompatibleWithStandardLibrary
 	payload, err := json.Marshal(fiber.Map{
@@ -130,13 +136,14 @@ func profileNetworth(ctx context.Context, data *profileData) ([]byte, networthTo
 		_ = db.SetContext(cacheCtx, cacheKey, payload, networthCacheTTLSeconds)
 	}
 
-	return payload, networthTotals{Normal: networth.Networth, NonCosmetic: nonCosmeticNetworth.Networth}, nil
+	return payload, networthTotals{Normal: networth.Networth, NonCosmetic: nonCosmeticNetworth.Networth, NoInventory: noInventory}, nil
 }
 
 func parseNetworthTotals(payload []byte) (networthTotals, error) {
 	var parsed struct {
 		Normal struct {
-			Networth float64 `json:"networth"`
+			Networth    float64 `json:"networth"`
+			NoInventory bool    `json:"noInventory"`
 		} `json:"normal"`
 		NonCosmetic struct {
 			Networth float64 `json:"networth"`
@@ -146,5 +153,5 @@ func parseNetworthTotals(payload []byte) (networthTotals, error) {
 	if err := json.Unmarshal(payload, &parsed); err != nil {
 		return networthTotals{}, err
 	}
-	return networthTotals{Normal: parsed.Normal.Networth, NonCosmetic: parsed.NonCosmetic.Networth}, nil
+	return networthTotals{Normal: parsed.Normal.Networth, NonCosmetic: parsed.NonCosmetic.Networth, NoInventory: parsed.Normal.NoInventory}, nil
 }

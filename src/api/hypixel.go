@@ -384,6 +384,12 @@ func fetchGardenFresh(ctx context.Context, profileId string) (*skycrypttypes.Gar
 	return &rawReponse.Garden, nil
 }
 
+// storedReadContext is for reading the store after an upstream failed. An upstream that hangs uses up the deadline of
+// ctx, and the stored copy is wanted most right then.
+func storedReadContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+}
+
 // withFallback fetches from upstream and, when that fails, serves the last stored copy from load. Cache-only requests
 // never reach the upstream and only get the stored copy. fresh is false for stored bodies, which callers must not
 // cache as current data. A definite "not found" from upstream is passed on, never answered with old data.
@@ -406,7 +412,9 @@ func withFallback(ctx context.Context, fetch func() ([]byte, error), load func(c
 		}
 	}
 
-	stale, fetchedAt, ok := load(ctx)
+	storedCtx, cancel := storedReadContext(ctx)
+	defer cancel()
+	stale, fetchedAt, ok := load(storedCtx)
 	if !ok {
 		if on, _ := store.Status(); !on {
 			if state != nil && state.CacheOnly {

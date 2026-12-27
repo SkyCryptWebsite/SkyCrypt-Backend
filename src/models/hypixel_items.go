@@ -7,10 +7,7 @@ import (
 )
 
 type HypixelItemsResponse struct {
-	Success     bool          `json:"success"`
-	Cause       string        `json:"cause,omitempty"`
-	LastUpdated int64         `json:"lastUpdated"`
-	Items       []HypixelItem `json:"items"`
+	Items []HypixelItem `json:"items"`
 }
 
 type HypixelItem struct {
@@ -52,8 +49,7 @@ type ProcessedHypixelItem struct {
 }
 
 type skin struct {
-	Value     string `json:"value"`
-	Signature string `json:"signature,omitempty"`
+	Value string `json:"value"`
 }
 
 type HypixelDurability uint64

@@ -27,7 +27,7 @@ func registerInventorySearch(humaAPI huma.API) {
 		Tags:      []string{"Stats"},
 		Responses: responses,
 	}), func(ctx context.Context, in *struct {
-		MemberInput
+		ProfileInput
 		SearchParam string `path:"searchParam" doc:"Search text matched against item display names and lore, ignoring case" example:"hyperion"`
 		PacksInput
 	}) (*bodyOutput[[]models.StrippedItem], error) {
@@ -38,8 +38,6 @@ func registerInventorySearch(humaAPI huma.API) {
 func searchInventory(ctx context.Context, uuid string, profileId string, searchParam string, enabledPacks []string) (*bodyOutput[[]models.StrippedItem], error) {
 	timeNow := time.Now()
 
-	// Members is keyed by the lowercase UUID, and the cache key is lowercased too.
-	uuid = strings.ToLower(uuid)
 	searchParam = strings.ToLower(searchParam)
 
 	// The same body /api/inventory returns: cached, or built (and cached) now. Plain JSON, whatever this request

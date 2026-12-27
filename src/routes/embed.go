@@ -83,12 +83,13 @@ func embedResponse(reqCtx context.Context, uuid string, profileId string) (*json
 		if err != nil {
 			return nil, failedTo("Failed to create networth calculator", err)
 		}
-		formattedNetworth := map[string]float64{
-			"normal":      totals.Normal,
-			"nonCosmetic": totals.NonCosmetic,
+		// Without the inventory only a fraction is left, which would make the player look poor.
+		var networth *models.EmbedNetworth
+		if !totals.NoInventory {
+			networth = &models.EmbedNetworth{Normal: totals.Normal, NonCosmetic: totals.NonCosmetic}
 		}
 
-		return marshalBody(stats.GetEmbedData(data.Mowojang, data.Player, data.Member(), data.Profile, formattedNetworth))
+		return marshalBody(stats.GetEmbedData(data.Mowojang, data.Player, data.Member(), data.Profile, networth))
 	})
 	if err != nil {
 		return nil, buildFailure(err)

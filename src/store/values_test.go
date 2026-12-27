@@ -63,3 +63,11 @@ func TestProfileNetworthSkipsHiddenInventories(t *testing.T) {
 		t.Fatalf("got networth for a hidden inventory: %v", got)
 	}
 }
+
+// SkyCrypt-Types panics on this value. The caller is a worker without a recover.
+func TestProfileNetworthSurvivesPanic(t *testing.T) {
+	object := []byte(`{"members":{"m":{"experimentation":{"simon":{"attempts_1":"three"}}}}}`)
+	if ranked, snapshot := profileNetworth(context.Background(), [16]byte{1}, object); ranked != nil || snapshot != nil {
+		t.Fatalf("networth = %v, %v, want none", ranked, snapshot)
+	}
+}

@@ -2,7 +2,6 @@ package models
 
 type ForagingOutput struct {
 	Level              Skill               `json:"level"`
-	ForagingLevel      Skill               `json:"foragingLevel"`
 	CenterOfTheForest  CenterOfTheForest   `json:"cotf"`
 	SelectedAxeAbility string              `json:"selectedAxeAbility"`
 	Tokens             HotfTokens          `json:"tokens"`

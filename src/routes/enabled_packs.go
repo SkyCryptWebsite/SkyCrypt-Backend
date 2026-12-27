@@ -24,6 +24,7 @@ type PacksInput struct {
 func (p *PacksInput) Resolve(ctx huma.Context) []error {
 	c := humafiber.Unwrap(ctx)
 	value := c.Cookies("enabledPacks")
+	// A frontend on another port sends no cookies along, so it repeats the packs in the query.
 	if value == "" && os.Getenv("DEV") == "true" {
 		value = ctx.Query("enabledPacks")
 	}
@@ -47,14 +48,8 @@ func parseEnabledPacks(value string) []string {
 		return parsed
 	}
 
-	if strings.HasPrefix(value, "[") || strings.HasSuffix(value, "]") {
-		if !strings.HasPrefix(value, "[") || !strings.HasSuffix(value, "]") {
-			return nil
-		}
-		value = strings.TrimSpace(value[1 : len(value)-1])
-		if value == "" {
-			return nil
-		}
+	if strings.HasPrefix(value, "[") {
+		return nil
 	}
 
 	parts := strings.Split(value, ",")

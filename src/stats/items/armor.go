@@ -33,16 +33,18 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 		}
 	}
 
-	if len(armor) == 1 {
+	// Empty slots stay in the list, so a single worn piece is the only one with an id.
+	if worn := slices.DeleteFunc(slices.Clone(armor), isInvalidItem); len(worn) == 1 {
 		reversedArmor := make([]models.ProcessedItem, len(armor))
 		copy(reversedArmor, armor)
 		slices.Reverse(reversedArmor)
 
+		name := strings.TrimSpace(utility.RemoveNonAscii(utility.GetRawLore(worn[0].DisplayName)))
 		return models.ArmorResult{
 			Armor:     StripItems(&reversedArmor),
 			Stats:     GetStatsFromItems(armor),
-			SetName:   &armor[0].DisplayName,
-			SetRarity: &armor[0].Rarity,
+			SetName:   &name,
+			SetRarity: &worn[0].Rarity,
 		}
 	}
 

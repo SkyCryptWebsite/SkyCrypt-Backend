@@ -2,66 +2,18 @@ package telemetry
 
 import (
 	"context"
-	"encoding/json"
 	"net/netip"
-	"net/url"
-	"os"
 	"regexp"
+	"skycrypt/src/security"
 	"strings"
-	"sync/atomic"
 	"unicode/utf8"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 )
 
-const (
-	redacted = "[REDACTED]"
-	// maxValueLength keeps one record from growing with whatever was logged; a stack trace fits.
-	maxValueLength = 8 << 10
-	// Shorter values, such as a development password, would match ordinary words.
-	minSecretLength = 6
-)
-
-var secretVariables = []string{
-	"HYPIXEL_API_KEY", "SERVER_API_TOKEN", "HYPERDX_API_KEY", "DISCORD_WEBHOOK", "REDIS_PASSWORD",
-	"DATABASE_URL", "WRAPPED_DATABASE_URL",
-}
-
-// secrets are the configured credentials. Init loads them before anything is exported.
-var secrets atomic.Pointer[[]string]
-
-func loadSecrets() {
-	var found []string
-	add := func(value string) {
-		if value = strings.TrimSpace(value); len(value) >= minSecretLength {
-			found = append(found, value)
-		}
-	}
-	for _, name := range secretVariables {
-		value := os.Getenv(name)
-		add(value)
-		if parsed, err := url.Parse(value); err == nil && parsed.User != nil {
-			password, _ := parsed.User.Password()
-			add(password)
-		}
-	}
-	var partners []struct{ Key string }
-	if json.Unmarshal([]byte(os.Getenv("HYPIXEL_DATA_SYNC")), &partners) == nil {
-		for _, partner := range partners {
-			add(partner.Key)
-		}
-	}
-	secrets.Store(&found)
-}
-
-// secretPattern finds credentials that aren't in our configuration, such as a visitor's API key: hashed Redis keys,
-// query parameters and headers, webhook URLs and passwords in connection URLs. What the groups match is kept.
-var secretPattern = regexp.MustCompile(`(?i)(apikey:verify:)[0-9a-f]+` +
-	`|(/api/webhooks/)[^\s"']+` +
-	`|(://[^:/@\s]*:)[^@/\s]+(?P<at>@)` +
-	`|(\b(?:set-cookie|cookie|authorization)["']?\s?[=:]).+` +
-	`|(\b(?:(?:x-)?api[-_]?(?:key|token)["']?\s?[=:]|(?:password|secret)["']?\s?[=:]|(?:key|token)=)\s?["']?)[^&\s"',;)}\]]+`)
+// maxValueLength keeps one record from growing with whatever was logged; a stack trace fits.
+const maxValueLength = 8 << 10
 
 var ipPattern = regexp.MustCompile(`(?i)\b\d{1,3}(?:\.\d{1,3}){3}\b|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}`)
 
@@ -76,29 +28,7 @@ func scrub(s string) string {
 	} else {
 		s = strings.ToValidUTF8(s, "\uFFFD")
 	}
-	if known := secrets.Load(); known != nil {
-		for _, secret := range *known {
-			s = strings.ReplaceAll(s, secret, redacted)
-		}
-	}
-	if mayHoldSecret(s) {
-		s = secretPattern.ReplaceAllString(s, "${1}${2}${3}${5}${6}"+redacted+"${at}")
-	}
-	return s
-}
-
-// mayHoldSecret rules out most values cheaply: secretPattern takes several microseconds, for every logged string.
-func mayHoldSecret(s string) bool {
-	if !strings.ContainsAny(s, "=:/") {
-		return false
-	}
-	lower := strings.ToLower(s)
-	for _, hint := range []string{"://", "/webhooks/", "key", "token", "password", "secret", "authorization", "cookie"} {
-		if strings.Contains(lower, hint) {
-			return true
-		}
-	}
-	return false
+	return security.RedactString(s)
 }
 
 // scrubIPs hides visitors' addresses in free text. Private ones stay: they are our own services.

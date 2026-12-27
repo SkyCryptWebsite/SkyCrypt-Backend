@@ -3,8 +3,6 @@ package models
 import skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 
 type HypixelMuseumResponse struct {
-	Success bool                             `json:"success"`
-	Cause   string                           `json:"cause,omitempty"`
 	Members map[string]*skycrypttypes.Museum `json:"members"`
 }
 
@@ -23,9 +21,8 @@ type ProcessedMuseumItem struct {
 }
 
 type DecodedMuseumItems struct {
-	Items   map[string]ProcessedMuseumItem `json:"items"`
-	Special []ProcessedMuseumItem          `json:"special"`
-	Value   int64                          `json:"value"`
+	Items   map[string]ProcessedMuseumItem
+	Special []ProcessedMuseumItem
 }
 
 type MuseumStats struct {

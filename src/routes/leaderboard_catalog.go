@@ -70,6 +70,15 @@ func describeBoard(key string) (boardInfo, bool) {
 			return info, false
 		}
 		info.Name, info.Category, info.Unit, info.levelType = utility.TitleCase(parts[1]), "skills", "level", parts[1]
+		if parts[1] == "social" {
+			info.Name = "Social (own XP)"
+		}
+	case "coop_skill":
+		// The profile page shows the XP of the whole coop.
+		if key != "coop_skill:social" {
+			return info, false
+		}
+		info.Name, info.Category, info.Unit, info.levelType, info.Profile = "Social (coop total)", "skills", "level", "social", true
 	case "slayer":
 		if len(parts) != 2 {
 			return info, false

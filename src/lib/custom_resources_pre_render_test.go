@@ -11,8 +11,6 @@ func testPackManifest(edit func(*renderedResourcePackManifest)) renderedResource
 	manifest := renderedResourcePackManifest{
 		SchemaVersion:  renderedResourcePackManifestSchemaVersion,
 		RendererModule: renderedResourcePackManifestRendererModule,
-		ItemIDHash:     "items",
-		ItemIDCount:    2,
 		Packs: []renderedResourcePackEntry{
 			{ID: "HYPIXEL_PLUS", Version: "1", ArchiveHash: "a", RenderedCount: 2},
 			{ID: "HYPIXEL_PACK", Version: "1", MetaHash: "b", RenderedCount: 1},
@@ -44,7 +42,6 @@ func TestPacksToPreRender(t *testing.T) {
 		{name: "one pack is new", edit: func(m *renderedResourcePackManifest) { m.Packs = m.Packs[1:] }, counts: complete, want: []string{"HYPIXEL_PLUS"}},
 		{name: "pack order changed", edit: func(m *renderedResourcePackManifest) { slices.Reverse(m.Packs) }, counts: complete},
 		{name: "renders of one pack are missing", counts: map[string]int{canonicalPackAlias("HYPIXEL_PLUS"): 1, canonicalPackAlias("HYPIXEL_PACK"): 1}, want: []string{"HYPIXEL_PLUS"}},
-		{name: "new item IDs render lazily", edit: func(m *renderedResourcePackManifest) { m.ItemIDHash = "old" }, counts: complete},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

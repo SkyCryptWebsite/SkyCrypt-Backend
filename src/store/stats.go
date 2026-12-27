@@ -7,12 +7,12 @@ import (
 
 // Stat keys name what a value is: "skyblock_level", "networth", "skill:farming", "slayer:zombie",
 // "dungeons:class:mage", "dungeons:catacombs:7:fastest_s_plus", "kuudra:infernal", "collection:WHEAT",
-// "kills:zombie", "deaths:zombie", "pests:mite", and on profiles "coop_collection:WHEAT", "garden:level",
-// "garden:milestone:WHEAT". Every key is its own leaderboard. The API layer turns keys into names and categories.
+// "kills:zombie", "deaths:zombie", "pests:mite", and on profiles "coop_collection:WHEAT", "coop_skill:social",
+// "garden:level", "garden:milestone:WHEAT". Every key is its own leaderboard. The API layer turns keys into names and categories.
 
 // statsVersion is stored with every value record. Bump it when extraction changes: the parent recomputes older
 // records from the stored profiles (see backfill.go).
-const statsVersion = 3
+const statsVersion = 4
 
 // API categories a player can hide. A hidden category keeps its last known values, which then show as outdated.
 const (

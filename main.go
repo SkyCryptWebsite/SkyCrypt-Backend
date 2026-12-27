@@ -21,24 +21,18 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/recover"
-	"github.com/joho/godotenv"
 	"github.com/valyala/fasthttp"
 	"go.uber.org/zap"
 )
 
 func main() {
-	err := godotenv.Load()
-	if err != nil {
-		fmt.Println("[SKYCRYPT] No .env file found, relying on environment variables")
-	}
 	// Before anything else logs, and deferred first so it also sends what a failed setup logged.
 	telemetry.Init()
 	defer telemetry.Shutdown()
 
 	configureMemoryLimit()
 
-	err = src.SetupApplication()
-	if err != nil {
+	if err := src.SetupApplication(); err != nil {
 		telemetry.Logger().Error("Application setup failed", zap.Error(err))
 		panic(err)
 	}
@@ -80,7 +74,6 @@ func newAppConfig() fiber.Config {
 		DisableDefaultContentType: false,
 		BodyLimit:                 bodyLimit(),
 		ReadBufferSize:            32 << 10, // Caps request header size; the frontend forwards browser cookies, so match Cloudflare's 32KB
-		WriteBufferSize:           4096,
 		ReadTimeout:               15 * time.Second,
 		WriteTimeout:              30 * time.Second,
 		IdleTimeout:               120 * time.Second,
@@ -109,7 +102,7 @@ func newRecoverMiddleware() fiber.Handler {
 			stack := debug.Stack()
 			panicDetail := security.RedactString(fmt.Sprintf("%v", err))
 			redactedStack := security.RedactString(string(stack))
-			redactedURL := security.RedactURL(c.OriginalURL())
+			redactedURL := security.RedactString(c.OriginalURL())
 			// To stderr, which telemetry doesn't export line by line: the record below has it in one piece.
 			fmt.Fprintf(os.Stderr, "\033[31m\n========== FATAL PANIC ==========\nPANIC: %s\n\nSTACK TRACE:\n%s\n==================================\033[0m\n", panicDetail, redactedStack)
 
@@ -156,55 +149,18 @@ func listenPort() string {
 	return "8080"
 }
 
-// configureMemoryLimit gives Go's garbage collector the container's memory budget as its limit.
+// configureMemoryLimit gives Go's garbage collector SKYCRYPT_MEMORY_LIMIT_GB as its limit. The Dockerfile sets it.
 func configureMemoryLimit() {
-	limit := memoryBudget()
-	if limit <= 0 {
+	value := os.Getenv("SKYCRYPT_MEMORY_LIMIT_GB")
+	if value == "" {
 		return
 	}
+	gb, err := strconv.ParseFloat(value, 64)
+	if err != nil || gb <= 0 {
+		fmt.Printf("[SKYCRYPT] invalid SKYCRYPT_MEMORY_LIMIT_GB %q; ignoring it\n", value)
+		return
+	}
+	limit := int64(gb * (1 << 30))
 	debug.SetMemoryLimit(limit)
 	fmt.Printf("[SKYCRYPT] memory limit %d MiB\n", limit>>20)
-}
-
-// memoryBudget is SKYCRYPT_MEMORY_LIMIT (such as "7GiB"), or else 90% of the container's cgroup limit. 0 means no
-// limit is known.
-func memoryBudget() int64 {
-	if value := strings.TrimSpace(os.Getenv("SKYCRYPT_MEMORY_LIMIT")); value != "" {
-		if limit, ok := parseBytes(value); ok {
-			return limit
-		}
-		fmt.Printf("[SKYCRYPT] invalid SKYCRYPT_MEMORY_LIMIT %q; ignoring it\n", value)
-	}
-	for _, path := range []string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"} {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		limit, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
-		// "max", or cgroup v1's near-int64 value, means no limit.
-		if err != nil || limit <= 0 || limit > 1<<50 {
-			return 0
-		}
-		return limit / 10 * 9
-	}
-	return 0
-}
-
-// parseBytes reads a size such as "7GiB", "512MiB" or a plain number of bytes.
-func parseBytes(value string) (int64, bool) {
-	units := []struct {
-		suffix string
-		size   int64
-	}{{"TiB", 1 << 40}, {"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}, {"B", 1}}
-	for _, unit := range units {
-		if number, ok := strings.CutSuffix(value, unit.suffix); ok {
-			n, err := strconv.ParseFloat(strings.TrimSpace(number), 64)
-			if err != nil || n <= 0 {
-				return 0, false
-			}
-			return int64(n * float64(unit.size)), true
-		}
-	}
-	n, err := strconv.ParseInt(value, 10, 64)
-	return n, err == nil && n > 0
 }

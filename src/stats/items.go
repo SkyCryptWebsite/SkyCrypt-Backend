@@ -1,20 +1,113 @@
 package stats
 
 import (
+	"encoding/json"
 	"fmt"
+	"skycrypt/src/utility"
 	"strings"
-	"sync"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
 )
 
-// recoverInventoryPanic turns a panic in an inventory goroutine into an error. The recover middleware only covers
-// the handler goroutine, and an unrecovered panic here would end the process.
-func recoverInventoryPanic(inventoryId string, report func(error)) {
-	if r := recover(); r != nil {
-		report(fmt.Errorf("panic decoding inventory %s: %v", inventoryId, r))
+// decodeInventories decodes inventories and sets the price of their items, in parallel. When pricing crashes on an
+// item, only that item goes without a price. An unreadable inventory is empty.
+func decodeInventories(inventories skyhelpernetworthgo.SpecifiedInventory) map[string][]*skycrypttypes.Item {
+	output := make(map[string][]*skycrypttypes.Item, len(inventories))
+	err := withoutPanic(func() error {
+		result, err := skyhelpernetworthgo.CalculateFromSpecifiedInventories(inventories, skyhelpernetworthgo.NetworthOptions{
+			IncludeItemData:  true,
+			KeepInvalidItems: true,
+		}.ToInternal())
+		if err != nil {
+			return err
+		}
+		for inventoryId := range inventories {
+			items := []*skycrypttypes.Item{}
+			if inventory := result.Types[inventoryId]; inventory != nil {
+				for _, item := range inventory.Items {
+					if item.ItemData != nil {
+						item.ItemData.Price = item.Price
+					}
+					items = append(items, item.ItemData)
+				}
+			}
+			output[inventoryId] = items
+		}
+		return nil
+	})
+	if err != nil {
+		fmt.Printf("[INVENTORY] pricing the inventories together failed, pricing each item on its own: %v\n", err)
+		return decodeOneByOne(inventories, itemPricer())
 	}
+	return output
+}
+
+func decodeOneByOne(inventories skyhelpernetworthgo.SpecifiedInventory, price func(*skycrypttypes.Item) float64) map[string][]*skycrypttypes.Item {
+	output := make(map[string][]*skycrypttypes.Item, len(inventories))
+	for inventoryId, encoded := range inventories {
+		output[inventoryId] = []*skycrypttypes.Item{}
+		err := withoutPanic(func() error {
+			decoded, err := utility.DecodeInventory(&encoded.Data)
+			if err == nil {
+				output[inventoryId] = append(output[inventoryId], decoded.Items...)
+			}
+			return err
+		})
+		if err != nil {
+			fmt.Printf("[INVENTORY] could not read %s: %v\n", inventoryId, err)
+			continue
+		}
+		for slot, item := range output[inventoryId] {
+			if item == nil || item.Tag == nil || item.Tag.ExtraAttributes == nil {
+				continue
+			}
+			if err := withoutPanic(func() error { item.Price = price(item); return nil }); err != nil {
+				fmt.Printf("[INVENTORY] no price for %s in %s slot %d: %v\n", item.Tag.ExtraAttributes.Id, inventoryId, slot, err)
+			}
+		}
+	}
+	return output
+}
+
+// itemPricer returns the price of one item, as the networth module calculates it for a whole inventory. Everything is
+// 0 while the prices or Hypixel's item list aren't available.
+func itemPricer() func(*skycrypttypes.Item) float64 {
+	prices, err := skyhelpernetworthgo.GetPrices(true, 5*60, 1)
+	if err == nil {
+		_, err = skyhelpernetworthgo.GetItems(true, 12*60*60, 1)
+	}
+	if err != nil {
+		fmt.Printf("[INVENTORY] no prices: %v\n", err)
+		return func(*skycrypttypes.Item) float64 { return 0 }
+	}
+
+	calculator := skyhelpernetworthgo.NewCalculatorService()
+	options := skyhelpernetworthgo.NetworthOptions{}
+	return func(item *skycrypttypes.Item) float64 {
+		if petInfo := item.Tag.ExtraAttributes.PetInfo; petInfo != "" {
+			var pet skycrypttypes.Pet
+			if err := json.Unmarshal([]byte(petInfo), &pet); err != nil {
+				return 0
+			}
+			priced := calculator.NewSkyBlockPetCalculator(&pet, prices, options)
+			calculator.CalculatePet(priced)
+			return priced.Price + priced.BasePrice
+		}
+		priced := calculator.NewSkyBlockItemCalculator(item, prices, options)
+		calculator.CalculateItem(priced)
+		return priced.GetPrice()
+	}
+}
+
+// withoutPanic returns a panic in f as an error.
+func withoutPanic(f func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	return f()
 }
 
 func GetRawInventory(userProfile *skycrypttypes.Member, inventoryId string) string {
@@ -23,26 +116,14 @@ func GetRawInventory(userProfile *skycrypttypes.Member, inventoryId string) stri
 		return userProfile.Inventory.Inventory.Data
 	case "enderchest":
 		return userProfile.Inventory.Enderchest.Data
-	case "armor":
-		return userProfile.Inventory.Armor.Data
-	case "equipment":
-		return userProfile.Inventory.Equipment.Data
 	case "personal_vault":
 		return userProfile.Inventory.PersonalVault.Data
-	case "wardrobe":
-		// Wardrobe items live in the loadout sets, not in one encoded inventory.
-		return ""
 	case "sacks":
 		return userProfile.Inventory.BagContents.SacksBag.Data
-
 	case "rift_inventory":
 		return userProfile.Rift.Inventory.Inventory.Data
 	case "rift_enderchest":
 		return userProfile.Rift.Inventory.Enderchest.Data
-	case "rift_armor":
-		return userProfile.Rift.Inventory.Armor.Data
-	case "rift_equipment":
-		return userProfile.Rift.Inventory.Equipment.Data
 	case "potion_bag":
 		return userProfile.Inventory.BagContents.PotionBag.Data
 	case "talisman_bag":
@@ -54,118 +135,6 @@ func GetRawInventory(userProfile *skycrypttypes.Member, inventoryId string) stri
 	}
 
 	return ""
-}
-
-func GetInventory(useProfile *skycrypttypes.Member, inventoryId string) []*skycrypttypes.Item {
-	if useProfile.Inventory == nil {
-		return []*skycrypttypes.Item{}
-	}
-
-	if inventoryId == "backpack" {
-		encodedInventories := map[string]*string{}
-		for backpackId, backpackData := range useProfile.Inventory.Backpack {
-			encodedInventories[fmt.Sprintf("backpack_%s", backpackId)] = &backpackData.Data
-		}
-
-		for backpackIconId, backpackIconData := range useProfile.Inventory.BackpackIcons {
-			encodedInventories[fmt.Sprintf("backpack_icon_%s", backpackIconId)] = &backpackIconData.Data
-		}
-
-		type result struct {
-			inventoryId string
-			items       []*skycrypttypes.Item
-			err         error
-		}
-
-		resultChan := make(chan result, len(encodedInventories))
-		var wg sync.WaitGroup
-
-		for inventoryId, inventoryData := range encodedInventories {
-			wg.Add(1)
-			go func(id string, data *string) {
-				defer wg.Done()
-				defer recoverInventoryPanic(id, func(err error) { resultChan <- result{id, nil, err} })
-
-				decodedInventory, err := skyhelpernetworthgo.CalculateFromSpecifiedInventories(
-					skyhelpernetworthgo.SpecifiedInventory{
-						"inventory": skycrypttypes.EncodedItems{Data: *data},
-					},
-					skyhelpernetworthgo.NetworthOptions{
-						IncludeItemData:  true,
-						KeepInvalidItems: true,
-					}.ToInternal(),
-				)
-				if err != nil {
-					resultChan <- result{id, nil, err}
-					return
-				}
-
-				items := []*skycrypttypes.Item{}
-				if decodedInventory.Types["inventory"] != nil {
-					for _, item := range decodedInventory.Types["inventory"].Items {
-						itemData := item.ItemData
-						if itemData != nil {
-							itemData.Price = item.Price
-						}
-
-						items = append(items, itemData)
-					}
-				}
-
-				resultChan <- result{id, items, nil}
-			}(inventoryId, inventoryData)
-		}
-
-		go func() {
-			wg.Wait()
-			close(resultChan)
-		}()
-
-		decodedInventory := make(map[string][]*skycrypttypes.Item, len(encodedInventories))
-		for res := range resultChan {
-			if res.err != nil {
-				fmt.Printf("Error decoding inventory %s: %v\n", res.inventoryId, res.err)
-				continue
-			}
-
-			decodedInventory[res.inventoryId] = res.items
-		}
-
-		return assembleBackpacks(decodedInventory)
-	}
-
-	rawInventory := GetRawInventory(useProfile, inventoryId)
-	if rawInventory == "" {
-		return []*skycrypttypes.Item{}
-	}
-
-	decodedInventory, err := skyhelpernetworthgo.CalculateFromSpecifiedInventories(
-		skyhelpernetworthgo.SpecifiedInventory{
-			"inventory": skycrypttypes.EncodedItems{Data: rawInventory},
-		},
-		skyhelpernetworthgo.NetworthOptions{
-			IncludeItemData:  true,
-			KeepInvalidItems: true,
-		}.ToInternal(),
-	)
-	if err != nil {
-		fmt.Printf("Error decoding inventory %s: %v\n", inventoryId, err)
-		return nil
-	}
-
-	items := []*skycrypttypes.Item{}
-	if decodedInventory.Types["inventory"] != nil {
-		for _, item := range decodedInventory.Types["inventory"].Items {
-			itemData := item.ItemData
-			if itemData != nil {
-				itemData.Price = item.Price
-			}
-
-			items = append(items, itemData)
-		}
-	}
-
-	return items
 }
 
 // assembleBackpacks puts each decoded backpack inside its icon item, indexed by backpack slot. decoded maps
@@ -207,8 +176,7 @@ func assembleBackpacks(decoded map[string][]*skycrypttypes.Item) []*skycrypttype
 	return output
 }
 
-// GetInventories is GetInventory for several inventories at once. It decodes and prices them in one batched call,
-// which runs them in parallel, instead of one call per inventory.
+// GetInventories returns the items of each inventory, with their prices.
 func GetInventories(useProfile *skycrypttypes.Member, inventoryIds []string) map[string][]*skycrypttypes.Item {
 	output := make(map[string][]*skycrypttypes.Item, len(inventoryIds))
 	if useProfile.Inventory == nil {
@@ -229,52 +197,16 @@ func GetInventories(useProfile *skycrypttypes.Member, inventoryIds []string) map
 			}
 			continue
 		}
-		if raw := GetRawInventory(useProfile, inventoryId); raw != "" {
-			specified[inventoryId] = skycrypttypes.EncodedItems{Data: raw}
-		}
+		specified[inventoryId] = skycrypttypes.EncodedItems{Data: GetRawInventory(useProfile, inventoryId)}
 	}
 
-	decoded, err := skyhelpernetworthgo.CalculateFromSpecifiedInventories(specified, skyhelpernetworthgo.NetworthOptions{
-		IncludeItemData:  true,
-		KeepInvalidItems: true,
-	}.ToInternal())
-	if err != nil {
-		// One unreadable inventory fails the whole batch; decode each on its own so only that one comes back empty.
-		fmt.Printf("Error decoding inventories together, falling back to one by one: %v\n", err)
-		for _, inventoryId := range inventoryIds {
-			output[inventoryId] = GetInventory(useProfile, inventoryId)
-		}
-		return output
-	}
-
-	itemsOf := func(key string) []*skycrypttypes.Item {
-		items := []*skycrypttypes.Item{}
-		inventory := decoded.Types[key]
-		if inventory == nil {
-			return items
-		}
-		for _, item := range inventory.Items {
-			itemData := item.ItemData
-			if itemData != nil {
-				itemData.Price = item.Price
-			}
-			items = append(items, itemData)
-		}
-		return items
-	}
-
+	decoded := decodeInventories(specified)
 	for _, inventoryId := range inventoryIds {
-		if inventoryId != "backpack" {
-			output[inventoryId] = itemsOf(inventoryId)
-			continue
+		if inventoryId == "backpack" {
+			output[inventoryId] = assembleBackpacks(decoded)
+		} else {
+			output[inventoryId] = decoded[inventoryId]
 		}
-		backpacks := map[string][]*skycrypttypes.Item{}
-		for key := range specified {
-			if strings.HasPrefix(key, "backpack_") {
-				backpacks[key] = itemsOf(key)
-			}
-		}
-		output[inventoryId] = assembleBackpacks(backpacks)
 	}
 	return output
 }

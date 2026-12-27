@@ -3,10 +3,8 @@ package db
 import (
 	"context"
 	"fmt"
-	"os"
 	"runtime"
 	"skycrypt/src/telemetry"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -121,18 +119,14 @@ func InitRedis(addr string, password string, db int) error {
 	clientMutex.Lock()
 	defer clientMutex.Unlock()
 
-	poolSize := redisOptionInt("REDIS_POOL_SIZE", 25)
-	minIdleConns := redisOptionInt("REDIS_MIN_IDLE_CONNS", 10)
-	poolTimeoutSeconds := redisOptionInt("REDIS_POOL_TIMEOUT_SECONDS", 2)
-
 	redisClient = redis.NewClient(&redis.Options{
 		Addr:            addr,
 		Password:        password,
 		DB:              db,
-		PoolSize:        poolSize,
-		MinIdleConns:    minIdleConns,
+		PoolSize:        25,
+		MinIdleConns:    10,
 		MaxRetries:      3,
-		PoolTimeout:     time.Duration(poolTimeoutSeconds) * time.Second,
+		PoolTimeout:     time.Second * 2,
 		ConnMaxIdleTime: time.Minute * 5,
 		DialTimeout:     time.Second * 5,
 		ReadTimeout:     time.Second * 3,
@@ -266,18 +260,6 @@ func CloseRedis() {
 		_ = redisClient.Close()
 		redisClient = nil
 	}
-}
-
-func redisOptionInt(name string, fallback int) int {
-	raw := os.Getenv(name)
-	if raw == "" {
-		return fallback
-	}
-	value, err := strconv.Atoi(raw)
-	if err != nil || value <= 0 {
-		return fallback
-	}
-	return value
 }
 
 func Set(key string, value interface{}, expirationSeconds int) error {

@@ -305,30 +305,6 @@ func textureCacheFor(key string) map[string]AppliedItemTexture {
 	return itemTextureCache
 }
 
-func cachedTextureFromRawMap(itemMap map[string]any, textureCtx TextureApplyContext) (AppliedItemTexture, bool) {
-	itemModel := itemModelFromItem(itemMap)
-	if itemModel != "" {
-		if cachedTexture, ok := cachedItemTexture(strings.TrimPrefix(itemModel, "minecraft:"), textureCtx); ok {
-			return cachedTexture, true
-		}
-		return AppliedItemTexture{}, false
-	}
-
-	if skyblockID := textureString(itemMap, "skyblock_id", "skyblockId", "SkyblockID"); skyblockID != "" {
-		if cachedTexture, ok := cachedItemTexture(skyblockID, textureCtx); ok {
-			return cachedTexture, true
-		}
-	}
-
-	if id := normalizeMinecraftItemID(textureString(itemMap, "id", "ID")); id != "" {
-		if cachedTexture, ok := cachedItemTexture(strings.TrimPrefix(id, "minecraft:"), textureCtx); ok {
-			return cachedTexture, true
-		}
-	}
-
-	return AppliedItemTexture{}, false
-}
-
 func barrierTextureURL() string {
 	return fmt.Sprintf("%s/assets/resourcepacks/Vanilla/assets/minecraft/textures/item/barrier.png", utility.GetDomain())
 }

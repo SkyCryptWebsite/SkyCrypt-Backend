@@ -66,7 +66,8 @@ func (p *Project) sends(name string) bool {
 	return p.Send && slices.Contains(p.SendEndpoints, name)
 }
 
-const defaultReceivePath = "/api/internal/sync/hypixel"
+// ReceivePath is where the receive route is served.
+const ReceivePath = "/api/internal/sync/hypixel"
 
 var (
 	loadOnce sync.Once
@@ -145,14 +146,6 @@ func ReceiveEnabled() bool {
 		}
 	}
 	return false
-}
-
-// ReceivePath is where the receive route is served.
-func ReceivePath() string {
-	if path := strings.TrimSpace(os.Getenv("HYPIXEL_DATA_SYNC_PATH")); strings.HasPrefix(path, "/") {
-		return path
-	}
-	return defaultReceivePath
 }
 
 var errNoKey = errors.New("missing or invalid API-KEY")

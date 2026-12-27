@@ -12,11 +12,10 @@ import (
 )
 
 type vanillaAssetIndex struct {
-	root       string
-	items      map[string]string
-	models     map[string]string
-	textures   map[string]string
-	assetFiles map[string]struct{}
+	root     string
+	items    map[string]string
+	models   map[string]string
+	textures map[string]string
 }
 
 func currentVanillaAssetIndex() *vanillaAssetIndex {
@@ -44,11 +43,10 @@ func currentVanillaAssetIndex() *vanillaAssetIndex {
 
 func buildVanillaAssetIndex(root string) *vanillaAssetIndex {
 	index := &vanillaAssetIndex{
-		root:       root,
-		items:      make(map[string]string),
-		models:     make(map[string]string),
-		textures:   make(map[string]string),
-		assetFiles: make(map[string]struct{}),
+		root:     root,
+		items:    make(map[string]string),
+		models:   make(map[string]string),
+		textures: make(map[string]string),
 	}
 	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -59,7 +57,6 @@ func buildVanillaAssetIndex(root string) *vanillaAssetIndex {
 			return nil
 		}
 		relative = filepath.ToSlash(relative)
-		index.assetFiles[relative] = struct{}{}
 		withoutExtension := strings.TrimSuffix(relative, filepath.Ext(relative))
 		switch {
 		case strings.HasPrefix(withoutExtension, "items/") && strings.EqualFold(filepath.Ext(relative), ".json"):

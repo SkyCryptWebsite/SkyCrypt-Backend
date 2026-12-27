@@ -114,13 +114,11 @@ func getTreeGifts(userProfile *skycrypttypes.Member) map[string]models.TreeGift 
 	}
 }
 
-func GetForaging(userProfile *skycrypttypes.Member, player *skycrypttypes.Player, skillGearItems []models.ProcessedItem) models.ForagingOutput {
+func GetForaging(userProfile *skycrypttypes.Member, skillGearItems []models.ProcessedItem) models.ForagingOutput {
 	HOTFLevel := stats.GetLevelByXp(int(userProfile.SkillTree.Experience["foraging"]), &stats.ExtraSkillData{Type: "hotf"})
-	skills := GetSkills(userProfile, nil, player)
 
 	return models.ForagingOutput{
 		Level:              HOTFLevel,
-		ForagingLevel:      skills.Skills["foraging"],
 		SelectedAxeAbility: getSelectedAxeAbility(userProfile),
 		CenterOfTheForest:  getCenterOfTheForest(userProfile),
 		Tokens:             getHotfTokens(HOTFLevel, userProfile),

@@ -13,16 +13,15 @@ var WATER_SEA_CREATURES = []string{
 	"carrot_king",
 	"agarimoo",
 	"sea_leech",
-	"guardian_defender",
-	"deep_sea_protector",
 	"water_hydra",
 	"guardian_emperor", // The Loch Emperor
 
-	// Hub (Fishing Outpost, 0.28)
-	"outpost_protector",
-	"hub_guardian",
+	// Hub
+	"guardian_defender",  // Hub Guardian
+	"deep_sea_protector", // Outpost Protector
 
 	// Hotspot
+	"manta_ray",
 	"frog_man",
 	"snapping_turtle",
 	"blue_ringed_octopus",
@@ -90,6 +89,8 @@ var LAVA_SEA_CREATURES = []string{
 	"fried_chicken",
 	"fireproof_witch",
 	"fiery_scuttler",
+	"volcanic_snail",
+	"magma_pillar",
 	"ragnarok",
 
 	// Crystal Hollows

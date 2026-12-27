@@ -84,114 +84,46 @@ func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string]
 	return GetMissingAccessories(accessories, useProfile)
 }
 
-// markInactiveAccessories marks lower rarity duplicates and accessories that were upgraded as inactive.
+// markInactiveAccessories marks the accessories of the bag that don't count: duplicates, and those with an upgrade in
+// the bag. What lies outside the bag is inactive already, and changes nothing for the bag.
 func markInactiveAccessories(accessories []models.InsertAccessory) {
-	// Ids never change below, so index each accessory once instead of rescanning the list per accessory.
-	byBaseId := map[string][]int{}
+	// Of each accessory the first one with the highest rarity counts.
+	counted := map[string]int{}
 	byId := map[string][]int{}
-	for i, a := range accessories {
-		baseId := constants.GetBaseIdFromAlias(a.Id)
-		byBaseId[baseId] = append(byBaseId[baseId], i)
-		byId[a.Id] = append(byId[a.Id], i)
-	}
-
-	var activeAccessories []models.InsertAccessory
-	for _, a := range accessories {
-		if !a.IsInactive {
-			activeAccessories = append(activeAccessories, a)
+	for i, accessory := range accessories {
+		if accessory.IsInactive {
+			continue
+		}
+		byId[accessory.Id] = append(byId[accessory.Id], i)
+		baseId := constants.GetBaseIdFromAlias(accessory.Id)
+		best, ok := counted[baseId]
+		if !ok || utility.RarityNameToInt(accessory.Rarity) > utility.RarityNameToInt(accessories[best].Rarity) {
+			counted[baseId] = i
 		}
 	}
 
-	for _, accessory := range activeAccessories {
-		id := accessory.Id
-		rarity := accessory.Rarity
-		group := byBaseId[constants.GetBaseIdFromAlias(id)]
-
-		duplicates := make([]models.InsertAccessory, 0, len(group))
-		for _, i := range group {
-			duplicates = append(duplicates, accessories[i])
+	for i := range accessories {
+		best := counted[constants.GetBaseIdFromAlias(accessories[i].Id)]
+		if accessories[i].IsInactive || i == best {
+			continue
 		}
-
-		if len(duplicates) > 1 {
-			for i, duplicate := range duplicates {
-				duplicateRarity := duplicate.Rarity
-
-				if utility.RarityNameToInt(duplicateRarity) < utility.RarityNameToInt(rarity) {
-					duplicates[i].IsInactive = true
-
-					appendInactiveLore(&duplicates[i], fmt.Sprintf("§7Inactive: §cLower rarity duplicate of %s", accessory.DisplayName))
-				} else if duplicate.Rarity == rarity {
-					duplicates[i].IsInactive = true
-
-					appendInactiveLore(&duplicates[i], fmt.Sprintf("§7Inactive: §cDuplicate of %s", accessory.DisplayName))
-
-				}
-			}
-
-			// Update accessories slice with modified duplicates; only the group can match a duplicate's id
-			for _, j := range group {
-				acc := accessories[j]
-				for _, dup := range duplicates {
-					if acc.Id == dup.Id && acc.Rarity == dup.Rarity {
-						accessories[j].IsInactive = dup.IsInactive
-
-						// NOTE: This could be done better but it works for now (cba to refactor)
-						for _, lore := range dup.Lore {
-							if strings.HasPrefix(lore, "§7Obtained:") && !loreContains(accessories[j].Lore, "§7Obtained:") {
-								accessories[j].Lore = append(accessories[j].Lore, "")
-								accessories[j].Lore = append(accessories[j].Lore, lore)
-							} else if strings.HasPrefix(lore, "§7Item Value:") && !loreContains(accessories[j].Lore, "§7Item Value:") {
-								accessories[j].Lore = append(accessories[j].Lore, "")
-								accessories[j].Lore = append(accessories[j].Lore, lore)
-							} else if strings.HasPrefix(lore, "§7Inactive:") && !loreContains(accessories[j].Lore, "§7Inactive:") {
-								accessories[j].Lore = append(accessories[j].Lore, "")
-								accessories[j].Lore = append(accessories[j].Lore, lore)
-							}
-						}
-
-						break
-					}
-				}
-			}
-
-			allInactive := true
-			for _, dup := range duplicates {
-				if !dup.IsInactive {
-					allInactive = false
-					break
-				}
-			}
-
-			if allInactive {
-				for _, i := range group {
-					if acc := accessories[i]; acc.Id == id && acc.Rarity == rarity {
-						accessories[i].IsInactive = false
-
-						for j := len(accessories[i].Lore) - 1; j >= 0; j-- {
-							if strings.HasPrefix(accessories[i].Lore[j], "§7Inactive:") {
-								accessories[i].Lore = append(accessories[i].Lore[:j], accessories[i].Lore[j+1:]...)
-								if j > 0 {
-									accessories[i].Lore = append(accessories[i].Lore[:j-1], accessories[i].Lore[j-1+1:]...)
-								}
-								break
-							}
-						}
-						break
-					}
-				}
-			}
+		reason := "Duplicate"
+		if accessories[i].Rarity != accessories[best].Rarity {
+			reason = "Lower rarity duplicate"
 		}
+		accessories[i].IsInactive = true
+		appendInactiveLore(&accessories[i], fmt.Sprintf("§7Inactive: §c%s of %s", reason, accessories[best].DisplayName))
 	}
 
 	for _, accessory := range accessories {
-		id := accessory.Id
-		upgradeList := constants.GetUpgradeList(id)
-		for _, upgrade := range upgradeList {
-			if slices.Index(upgradeList, upgrade) < slices.Index(upgradeList, id) {
-				for _, j := range byId[upgrade] {
-					accessories[j].IsInactive = true
-					appendInactiveLore(&accessories[j], fmt.Sprintf("§7Inactive: §cUpgraded to %s", accessory.DisplayName))
-				}
+		if accessory.IsInactive {
+			continue
+		}
+		upgradeList := constants.GetUpgradeList(accessory.Id)
+		for _, lower := range upgradeList[:max(slices.Index(upgradeList, accessory.Id), 0)] {
+			for _, j := range byId[lower] {
+				accessories[j].IsInactive = true
+				appendInactiveLore(&accessories[j], fmt.Sprintf("§7Inactive: §cUpgraded to %s", accessory.DisplayName))
 			}
 		}
 	}

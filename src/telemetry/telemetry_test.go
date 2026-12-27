@@ -79,7 +79,6 @@ func start(t *testing.T, endpoint string) {
 		if pipe := stdoutPipe.Swap(nil); pipe != nil {
 			_ = pipe.writer.Close()
 		}
-		secrets.Store(nil)
 	})
 	Init()
 }
@@ -286,31 +285,8 @@ func TestDeadCollector(t *testing.T) {
 }
 
 func TestScrub(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://user:database-password@db:5432/x")
-	t.Setenv("REDIS_PASSWORD", "DEV")
-	t.Setenv("HYPIXEL_DATA_SYNC", `[{"Name":"a","Key":"partner-key"}]`)
-	loadSecrets()
-	t.Cleanup(func() { secrets.Store(nil) })
-
-	for in, want := range map[string]string{
-		"plain text, DEV kept":                          "plain text, DEV kept",
-		"profiles:0123456789abcdef":                     "profiles:0123456789abcdef",
-		"auth failed for database-password":             "auth failed for [REDACTED]",
-		"sent partner-key":                              "sent [REDACTED]",
-		"redis://u:p4ss@host/0":                         "redis://u:[REDACTED]@host/0",
-		"GET /x?a=1&api_key=abc&b=2":                    "GET /x?a=1&api_key=[REDACTED]&b=2",
-		"key=abc":                                       "key=[REDACTED]",
-		`{"password":"abc","b":1}`:                      `{"password":"[REDACTED]","b":1}`,
-		"Authorization: Bearer abc.def":                 "Authorization:[REDACTED]",
-		"cookie: a=b; c=d":                              "cookie:[REDACTED]",
-		"x-api-key: abc":                                "x-api-key: [REDACTED]",
-		"https://discord.com/api/webhooks/1/abc failed": "https://discord.com/api/webhooks/[REDACTED] failed",
-		"could not verify API key: Post failed":         "could not verify API key: Post failed",
-		"bad \xff byte":                                 "bad \uFFFD byte",
-	} {
-		if got := scrub(in); got != want {
-			t.Errorf("scrub(%q) = %q, want %q", in, got, want)
-		}
+	if got, want := scrub("bad \xff byte, key=abc"), "bad \uFFFD byte, key=[REDACTED]"; got != want {
+		t.Errorf("scrub = %q, want %q", got, want)
 	}
 	if got := len(scrub(strings.Repeat("x", 2*maxValueLength))); got != maxValueLength {
 		t.Errorf("a long value kept %d bytes", got)

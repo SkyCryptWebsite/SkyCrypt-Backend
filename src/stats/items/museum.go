@@ -37,7 +37,6 @@ func decodeMuseumItems(museumData *skycrypttypes.Museum, enabledPacks ...[]strin
 	output := models.DecodedMuseumItems{
 		Items:   make(map[string]models.ProcessedMuseumItem),
 		Special: []models.ProcessedMuseumItem{},
-		Value:   0,
 	}
 	processItems := newItemBatchProcessor("museum", enabledPacks...)
 

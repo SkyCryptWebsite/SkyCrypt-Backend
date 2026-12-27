@@ -11,12 +11,6 @@ import (
 type ItemGetter func(name string) (models.NEUItem, error)
 
 func FormatAttributeShards(attributeShards neu.AttributeShardsRaw, getItem ItemGetter) neu.FormattedShards {
-	output := neu.FormattedShards{
-		Shards:             []neu.FormattedShard{},
-		Level:              attributeShards.Level,
-		UnconsumableShards: attributeShards.UnconsumableShards,
-	}
-
 	shards := make([]neu.FormattedShard, 0, len(attributeShards.Attributes))
 	for _, shard := range attributeShards.Attributes {
 		itemData, err := getItem(shard.InternalName)
@@ -38,12 +32,17 @@ func FormatAttributeShards(attributeShards neu.AttributeShardsRaw, getItem ItemG
 		})
 	}
 
-	output.Shards = shards
-
-	return output
+	return neu.FormattedShards{
+		Shards:             shards,
+		Level:              attributeShards.Level,
+		UnconsumableShards: attributeShards.UnconsumableShards,
+	}
 }
 
 func extractLore(lines []string) []string {
+	if len(lines) == 0 {
+		return nil // the item file is missing or unreadable
+	}
 	var lore []string
 	for _, line := range lines[1:] {
 		if line == "" {

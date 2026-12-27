@@ -31,10 +31,10 @@ type maxEnchant struct {
 }
 
 // parseMaxEnchants builds the lore strings of every enchantment at its maximum level ("Sharpness VII").
-// The level is the highest of: the enchanted books NEU has, their parents.json chain, and the levels their lore
-// names (tier-up lines and source ranges), since enchants levelled by use (Expertise, Champion) only ship book I.
+// The level is the highest of the enchanted books NEU has and the levels their lore names (tier-up lines and source
+// ranges), since enchants levelled by use (Expertise, Champion) only ship book I.
 // Ultimate enchants are left out: their lore colour already marks them.
-func parseMaxEnchants(parents map[string][]string) ([]string, error) {
+func parseMaxEnchants() ([]string, error) {
 	entries, err := os.ReadDir("NotEnoughUpdates-REPO/items")
 	if err != nil {
 		return nil, fmt.Errorf("failed to list NEU items: %w", err)
@@ -90,25 +90,6 @@ func parseMaxEnchants(parents map[string][]string) ([]string, error) {
 				}
 				enchant.level = max(enchant.level, romanToInt(highest))
 			}
-		}
-	}
-
-	for parent, children := range parents {
-		match := enchantBookIDRegex.FindStringSubmatch(parent)
-		if match == nil {
-			continue
-		}
-		enchant := enchants[match[1]]
-		if enchant == nil {
-			continue
-		}
-		for _, child := range children {
-			childMatch := enchantBookIDRegex.FindStringSubmatch(child)
-			if childMatch == nil || childMatch[1] != match[1] {
-				continue
-			}
-			level, _ := strconv.Atoi(childMatch[2])
-			enchant.level = max(enchant.level, level)
 		}
 	}
 

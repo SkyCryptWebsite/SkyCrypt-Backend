@@ -411,7 +411,7 @@ func storeProfiles(ctx context.Context, uuidText string, body []byte, fetchedAt 
 		return err
 	}
 
-	if err := updateLeaderboardValues(ctx, uuid, profiles, blobs, fetchedAt); err != nil {
+	if err := updateLeaderboardValues(ctx, uuid, profiles, fetchedAt); err != nil {
 		if isMissingSchema(err) {
 			return err
 		}
@@ -422,7 +422,7 @@ func storeProfiles(ctx context.Context, uuidText string, body []byte, fetchedAt 
 
 // updateLeaderboardValues stores every member's values and moves them on the boards. Every value, networth included,
 // comes from this response, so a lower one replaces the stored one.
-func updateLeaderboardValues(ctx context.Context, requester [16]byte, profiles []profileWrite, blobs []blobWrite, seenAt time.Time) error {
+func updateLeaderboardValues(ctx context.Context, requester [16]byte, profiles []profileWrite, seenAt time.Time) error {
 	ids := make([][16]byte, len(profiles))
 	for i, p := range profiles {
 		networth, wrappedNetworth := profileNetworth(ctx, p.id, p.object)

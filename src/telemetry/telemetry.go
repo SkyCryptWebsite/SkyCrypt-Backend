@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"skycrypt/src/security"
 	"strconv"
 	"strings"
 	"sync"
@@ -86,7 +87,7 @@ func Init() {
 		fmt.Println("[TELEMETRY] OFF: HYPERDX_OTLP_ENDPOINT is not an http(s) URL")
 		return
 	}
-	loadSecrets()
+	security.LoadSecrets()
 	otel.SetErrorHandler(newErrorHandler(os.Stderr))
 
 	p, err := newPipeline(context.Background(), endpoint, strings.TrimSpace(os.Getenv("HYPERDX_API_KEY")))

@@ -10,7 +10,6 @@ import (
 	stats "skycrypt/src/stats/items"
 	"skycrypt/src/utility"
 	"slices"
-	"strings"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
@@ -191,17 +190,7 @@ func getMissing(accessories *[]models.InsertAccessory) models.MissingOutput {
 		// Wiki links
 		NEUItem, err := notenoughupdates.GetItem(missingAccessory.SkyBlockID)
 		if err == nil && len(NEUItem.Wiki) > 0 {
-			if len(NEUItem.Wiki) == 1 {
-				if !strings.HasPrefix(NEUItem.Wiki[0], "https://wiki.hypixel.net/") {
-					object.Wiki = &NEUItem.Wiki[0]
-				}
-			} else {
-				if strings.HasPrefix(NEUItem.Wiki[0], "https://wiki.hypixel.net/") {
-					object.Wiki = &NEUItem.Wiki[1]
-				} else {
-					object.Wiki = &NEUItem.Wiki[0]
-				}
-			}
+			object.Wiki = &NEUItem.Wiki[0]
 		}
 
 		upgradeList := constants.GetUpgradeList(missingAccessory.SkyBlockID)
