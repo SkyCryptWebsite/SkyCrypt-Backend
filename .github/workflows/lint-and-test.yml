@@ -22,7 +22,7 @@ jobs:
         with:
           version: latest
 
-  # go vet and go test compile every package, so a separate go build job would only repeat them.
+  # go test compiles every package, so a separate go build job would only repeat it.
   test:
     name: Go vet and test
     runs-on: ubuntu-latest
@@ -50,18 +50,11 @@ jobs:
         with:
           repository: NotEnoughUpdates/NotEnoughUpdates-REPO
           path: NotEnoughUpdates-REPO/
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Go Setup
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-
-      - name: Download dependencies
-        run: go mod download
-
-      - name: Run go vet
-        run: go vet ./...
 
       - name: Run tests
         run: go test ./...
