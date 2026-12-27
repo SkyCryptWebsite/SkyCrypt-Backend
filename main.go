@@ -109,7 +109,7 @@ func newRecoverMiddleware() fiber.Handler {
 			stack := debug.Stack()
 			panicDetail := security.RedactString(fmt.Sprintf("%v", err))
 			redactedStack := security.RedactString(string(stack))
-			redactedURL := security.RedactURL(c.OriginalURL())
+			redactedURL := security.RedactString(c.OriginalURL())
 			// To stderr, which telemetry doesn't export line by line: the record below has it in one piece.
 			fmt.Fprintf(os.Stderr, "\033[31m\n========== FATAL PANIC ==========\nPANIC: %s\n\nSTACK TRACE:\n%s\n==================================\033[0m\n", panicDetail, redactedStack)
 
