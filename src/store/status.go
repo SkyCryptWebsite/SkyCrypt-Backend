@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"skycrypt/src/db"
+	"skycrypt/src/utility"
 )
 
 // The store is optional, so the backend runs without it. That makes a missing DATABASE_URL easy to miss, since
@@ -17,6 +18,8 @@ import (
 const (
 	healthCheckEvery    = 30 * time.Second
 	unavailableLogEvery = time.Minute
+	// Shorter outages, such as a Postgres restart, are only logged.
+	reportOutageAfter = time.Minute
 )
 
 var (
@@ -76,6 +79,7 @@ func logStarted(version int) {
 // It also brings the schema back when the database or its tables were dropped (see recovery.go).
 func runHealthCheck() {
 	var downSince time.Time
+	reported := false
 	for {
 		select {
 		case <-time.After(healthCheckEvery):
@@ -96,9 +100,21 @@ func runHealthCheck() {
 		case err != nil && downSince.IsZero():
 			downSince = time.Now()
 			fmt.Printf("[STORE] lost Postgres: %s. Stored data, leaderboards and writes are unavailable until it is back.\n", oneLine(err.Error()))
+		case err != nil && !reported && time.Since(downSince) >= reportOutageAfter:
+			reported = true
+			utility.ReportEvent(utility.Event{
+				Level: utility.EventError, Icon: utility.IconOutage, Title: "Lost the database",
+				Text: "Leaderboards and stored data are unavailable until it is back.", Code: oneLine(err.Error()),
+			})
 		case err == nil && !downSince.IsZero():
 			fmt.Printf("[STORE] Postgres is back after %v\n", time.Since(downSince).Round(time.Second))
-			downSince = time.Time{}
+			if reported {
+				utility.ReportEvent(utility.Event{
+					Level: utility.EventGood, Icon: utility.IconGood, Title: "The database is back",
+					Text: fmt.Sprintf("It was gone for **%v**.", time.Since(downSince).Round(time.Second)),
+				})
+			}
+			downSince, reported = time.Time{}, false
 		}
 		if err == nil {
 			if err := ensureSchema(ctx, pool); err != nil {

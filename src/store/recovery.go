@@ -9,6 +9,7 @@ import (
 
 	"skycrypt/src/db"
 	"skycrypt/src/security"
+	"skycrypt/src/utility"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,6 +41,10 @@ func Start(url string) {
 	databaseURL = url
 	if err := start(); err != nil {
 		Disable(err.Error())
+		utility.ReportEvent(utility.Event{
+			Level: utility.EventError, Icon: utility.IconOutage, Title: "The database is unavailable",
+			Text: "Leaderboards and stored data are off. SkyCrypt keeps trying to connect.", Code: oneLine(err.Error()),
+		})
 		go retryStart()
 	}
 }
@@ -75,6 +80,7 @@ func retryStart() {
 		time.Sleep(retryStartEvery)
 		if err := start(); err == nil {
 			fmt.Println("[STORE] started after retrying")
+			utility.ReportEvent(utility.Event{Level: utility.EventGood, Icon: utility.IconGood, Title: "The database is connected", Text: "Leaderboards and stored data are on."})
 			return
 		}
 	}
@@ -152,6 +158,10 @@ func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 
 	if version == 0 {
 		fmt.Println("[STORE] the store's tables are gone; creating them again")
+		utility.ReportEvent(utility.Event{
+			Level: utility.EventError, Icon: utility.IconOutage, Title: "The database's tables were gone",
+			Text: "They are being created again, empty. Stored data and leaderboards fill up again as players are viewed.",
+		})
 	} else {
 		fmt.Printf("[STORE] the schema is at version %d, this build needs %d; migrating\n", version, want)
 	}

@@ -126,7 +126,7 @@ func Start() {
 			}
 			reason := security.RedactError(err)
 			fmt.Printf("[WRAPPED] not saving anything yet: %v\n", reason)
-			alertOnce("start", fmt.Sprintf("Wrapped is not saving anything: %v", reason))
+			reportProblem("Wrapped is not saving anything", "It keeps trying to connect.", reason.Error())
 			time.Sleep(retryEvery)
 		}
 	}()

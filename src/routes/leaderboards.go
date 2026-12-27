@@ -99,16 +99,17 @@ func registerLeaderboards(humaAPI huma.API) {
 		Page        int64  `query:"page" minimum:"1" maximum:"1000" default:"1"`
 		Limit       int64  `query:"limit" minimum:"1" maximum:"100" default:"50"`
 	}) (*jsonOutput, error) {
-		info, ok := describeBoard(in.Leaderboard)
+		key := store.BoardKey(in.Leaderboard)
+		info, ok := describeBoard(key)
 		if !ok {
 			return nil, NewAPIError(fiber.StatusNotFound, codeUnknownLeaderboard, "Unknown leaderboard.")
 		}
-		cacheKey := responseCacheKey("leaderboard", in.Leaderboard, in.Mode, strconv.FormatInt(in.Page, 10), strconv.FormatInt(in.Limit, 10))
+		cacheKey := responseCacheKey("leaderboard", key, in.Mode, strconv.FormatInt(in.Page, 10), strconv.FormatInt(in.Limit, 10))
 		if cached := cachedJSON(ctx, cacheKey); cached != nil {
 			return cached, nil
 		}
 
-		page, err := store.LeaderboardPage(ctx, in.Leaderboard, in.Mode, (in.Page-1)*in.Limit, in.Limit)
+		page, err := store.LeaderboardPage(ctx, key, in.Mode, (in.Page-1)*in.Limit, in.Limit)
 		if err != nil {
 			return nil, leaderboardError()
 		}
@@ -173,6 +174,8 @@ func registerLeaderboards(humaAPI huma.API) {
 		}
 		return cacheJSON(ctx, cacheKey, out, leaderboardCacheSeconds)
 	})
+
+	registerLeaderboardAdmin(humaAPI)
 }
 
 func leaderboardInfo(info boardInfo) models.LeaderboardInfo {

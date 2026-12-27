@@ -4,11 +4,15 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"skycrypt/src/utility"
 )
 
 // New stats are filled in from the stored profiles, which keep every field, so they don't wait for each player to
 // be looked up again. Members whose profile was already evicted keep what they have until their next lookup.
 const backfillBatch = 200
+
+var leaderboardsLink = utility.EventLink{Label: "Leaderboards", URL: utility.SiteURL + "/leaderboards"}
 
 func runStatsBackfill() {
 	ctx := context.Background()
@@ -19,6 +23,17 @@ func runStatsBackfill() {
 	}
 	if profiles > 0 {
 		fmt.Printf("[STORE] recomputed leaderboard values of %d profiles in %v\n", profiles, time.Since(start).Round(time.Second))
+		event := utility.Event{
+			Level: utility.EventGood, Icon: utility.IconLeaderboard, Title: "Leaderboards were recalculated",
+			Text:  fmt.Sprintf("Went through **%s** profiles in **%v**.", utility.AddCommas(profiles), time.Since(start).Round(time.Second)),
+			Links: []utility.EventLink{leaderboardsLink},
+		}
+		if err != nil {
+			event.Level, event.Icon, event.Title = utility.EventWarning, utility.IconWarning, "Recalculating the leaderboards stopped early"
+			event.Text += " The rest follows at the next start."
+			event.Code = oneLine(err.Error())
+		}
+		utility.ReportEvent(event)
 	}
 }
 

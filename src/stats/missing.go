@@ -186,6 +186,9 @@ func getMissing(accessories *[]models.InsertAccessory) models.MissingOutput {
 			Rarity:      missingAccessory.Rarity,
 			Id:          missingAccessory.SkyBlockID,
 		}
+		if missingAccessory.Name != "" {
+			object.DisplayName, object.Texture = missingAccessory.Name, missingAccessory.Texture
+		}
 
 		// Wiki links
 		NEUItem, err := notenoughupdates.GetItem(missingAccessory.SkyBlockID)

@@ -7,12 +7,13 @@ import (
 
 // Stat keys name what a value is: "skyblock_level", "networth", "skill:farming", "slayer:zombie",
 // "dungeons:class:mage", "dungeons:catacombs:7:fastest_s_plus", "kuudra:infernal", "collection:WHEAT",
-// "kills:zombie", "deaths:zombie", "pests:mite", and on profiles "coop_collection:WHEAT", "coop_skill:social",
-// "garden:level", "garden:milestone:WHEAT". Every key is its own leaderboard. The API layer turns keys into names and categories.
+// "bestiary:kills:zombie", "bestiary:deaths:zombie", "pests:mite", and on profiles "coop_collection:WHEAT",
+// "coop_skill:social", "garden:level", "garden:milestone:WHEAT". Every key is its own leaderboard, except unranked ones.
+// The API layer turns keys into names and categories.
 
 // statsVersion is stored with every value record. Bump it when extraction changes: the parent recomputes older
 // records from the stored profiles (see backfill.go).
-const statsVersion = 4
+const statsVersion = 5
 
 // API categories a player can hide. A hidden category keeps its last known values, which then show as outdated.
 const (
@@ -70,14 +71,19 @@ type memberJSON struct {
 		BarbariansReputation *float64           `json:"barbarians_reputation"`
 	} `json:"nether_island_player_data"`
 	PlayerStats *struct {
-		Kills  map[string]float64 `json:"kills"`
-		Deaths map[string]float64 `json:"deaths"`
+		Kills  statTotalJSON `json:"kills"`
+		Deaths statTotalJSON `json:"deaths"`
 	} `json:"player_stats"`
+	Bestiary   *bestiaryJSON      `json:"bestiary"`
 	Collection map[string]float64 `json:"collection"`
 	// With the inventory API off Hypixel still sends inventory, holding only the sacks bag; inv_contents is what's hidden.
 	Inventory *struct {
 		Contents *struct{} `json:"inv_contents"`
 	} `json:"inventory"`
+}
+
+type statTotalJSON struct {
+	Total float64 `json:"total"`
 }
 
 type dungeonTypeJSON struct {
@@ -177,18 +183,13 @@ func memberStatValues(m *memberJSON) (map[string]int64, map[string]bool) {
 	}
 
 	if m.PlayerStats != nil {
-		pests := 0.0
-		for mob, count := range m.PlayerStats.Kills {
-			if pest, ok := strings.CutPrefix(mob, "pest_"); ok {
-				set("pests:"+pest, count)
-				pests += count
-				continue
-			}
-			set("kills:"+mob, count)
-		}
-		set("pests:total", pests)
-		for mob, count := range m.PlayerStats.Deaths {
-			set("deaths:"+mob, count)
+		// Only for Wrapped: its earlier snapshots hold these totals, and others would look like kills in between.
+		set("kills:total", m.PlayerStats.Kills.Total)
+		set("deaths:total", m.PlayerStats.Deaths.Total)
+	}
+	if m.Bestiary != nil {
+		for key, count := range m.Bestiary.values() {
+			set(key, count)
 		}
 	}
 

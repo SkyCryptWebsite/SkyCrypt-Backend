@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"skycrypt/src/constants"
@@ -13,7 +12,7 @@ import (
 	"skycrypt/src/utility"
 )
 
-// The store knows boards by key ("skill:farming", "kills:zombie", ...). This file turns keys into what people see:
+// The store knows boards by key ("skill:farming", "pests:mite", ...). This file turns keys into what people see:
 // a name, a category, a unit, and the shown value (a level for XP).
 
 type boardCategory struct {
@@ -55,7 +54,7 @@ type boardInfo struct {
 
 // describeBoard returns how a key is shown, or false for keys that aren't leaderboards.
 func describeBoard(key string) (boardInfo, bool) {
-	info := boardInfo{ID: key, Ascending: store.Ascending(key)}
+	info := boardInfo{ID: store.BoardID(key), Ascending: store.Ascending(key)}
 	parts := strings.Split(key, ":")
 
 	switch parts[0] {
@@ -149,7 +148,8 @@ func describeBoard(key string) (boardInfo, bool) {
 			return info, false
 		}
 	case "pests":
-		if len(parts) != 2 {
+		// Older records hold some pests under a second name, such as pests:rat_1.
+		if len(parts) != 2 || store.BoardKey(key) != key {
 			return info, false
 		}
 		info.Category, info.Unit = "pests", "amount"
@@ -158,15 +158,19 @@ func describeBoard(key string) (boardInfo, bool) {
 		} else {
 			info.Name = mobName(parts[1])
 		}
-	case "kills", "deaths":
-		if len(parts) != 2 {
+	case "bestiary":
+		if len(parts) != 3 || (parts[1] != "kills" && parts[1] != "deaths") {
 			return info, false
 		}
-		info.Category, info.Unit = parts[0], "amount"
-		if parts[1] == "total" {
-			info.Name, info.order = "Total "+utility.TitleCase(parts[0]), -1
-		} else {
-			info.Name = mobName(parts[1])
+		info.Category, info.Unit = parts[1], "amount"
+		switch {
+		case parts[2] != "total":
+			info.Name = mobName(parts[2])
+		case parts[1] == "kills":
+			info.Name, info.order = "Total Kills", -1
+		default:
+			// The bestiary doesn't count falls, the void and the like.
+			info.Name, info.order = "Total Deaths to Mobs", -1
 		}
 	default:
 		return info, false
@@ -174,22 +178,12 @@ func describeBoard(key string) (boardInfo, bool) {
 	return info, info.Name != ""
 }
 
-// mobName names a kills/deaths key. Hypixel keys some mobs by level ("agarimoo_35"), which reads as "Agarimoo (Lv 35)".
-func mobName(key string) string {
-	if name, ok := constants.MOB_NAMES[key]; ok {
+// mobName names a mob on the kills, deaths and pests boards.
+func mobName(mob string) string {
+	if name, ok := constants.MOB_NAMES[mob]; ok {
 		return name
 	}
-	if i := strings.LastIndexByte(key, '_'); i > 0 {
-		if level, err := strconv.Atoi(key[i+1:]); err == nil {
-			base := key[:i]
-			name, ok := constants.MOB_NAMES[base]
-			if !ok {
-				name = utility.TitleCase(base)
-			}
-			return fmt.Sprintf("%s (Lv %d)", name, level)
-		}
-	}
-	return utility.TitleCase(key)
+	return utility.TitleCase(mob)
 }
 
 var kuudraOrder = []string{"none", "hot", "burning", "fiery", "infernal"}

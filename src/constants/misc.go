@@ -69,8 +69,6 @@ type consumableData struct {
 	MaxAmount int
 }
 
-// Hypixel's API doesn't return Vial of Venom, Festering Maggot, Spotlite, Dwarven O's Ore Oats, Block Bran, Gemstone
-// Grahams and Metallic Minis, Brain Food (max 5 each), Filled Rosewater Flask (max 10) or Moby-Duck (max 1).
 var CONSUMABLES = []consumableData{
 	{
 		Name:    "Teleporter Pill",
@@ -123,6 +121,22 @@ var CONSUMABLES = []consumableData{
 		},
 		MaxAmount: 5,
 	},
+	/*{
+		Name:    "Vial of Venom",
+		Texture: "/api/item/VIAL_OF_VENOM",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Festering Maggot",
+		Texture: "/api/item/FESTERING_MAGGOT",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+		},
+		MaxAmount: 5,
+	},*/
 	{
 		Name:    "Refined Dark Cacao Truffles Consumed",
 		Texture: "/api/item/REFINED_DARK_CACAO_TRUFFLE",
@@ -131,4 +145,75 @@ var CONSUMABLES = []consumableData{
 		},
 		MaxAmount: 5,
 	},
+	/*{
+		Name:    "Spotlite",
+		Texture: "/api/item/SPOTLITE",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Dwarven O's Ore Oats",
+		Texture: "/api/item/DWARVEN_OS_ORE_OATS",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Dwarven O's Block Bran",
+		Texture: "/api/item/DWARVEN_OS_BLOCK_BRAN",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Dwarven O's Gemstone Grahams",
+		Texture: "/api/item/DWARVEN_OS_GEMSTONE_GRAHAMS",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Dwarven O's Metallic Minis",
+		Texture: "/api/item/DWARVEN_OS_METALLIC_MINIS",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Moby-Duck: Collector's Edition",
+		Texture: "/api/item/MOBY_DUCK",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 1,
+	},*/
+	/*{
+		Name:    "Brain Food",
+		Texture: "/api/item/BRAIN_FOOD",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 5,
+	},*/
+	/*{
+		Name:    "Filled Rosewater Flask",
+		Texture: "/api/item/FILLED_ROSEWATER_FLASK",
+		Amount: func(userProfile *skycrypttypes.Member) int {
+			// INFO: Missing from the API
+			return 0
+		},
+		MaxAmount: 10,
+	},*/
 }
