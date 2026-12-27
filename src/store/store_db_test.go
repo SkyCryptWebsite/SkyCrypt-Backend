@@ -233,7 +233,7 @@ func TestStoreRealSample(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			trained, err := trainDict(samples, 1, dictSize)
+			trained, err := trainWithZstdCommand(samples, 1, dictSize)
 			if err != nil {
 				t.Fatal(err)
 			}

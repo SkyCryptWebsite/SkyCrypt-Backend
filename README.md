@@ -40,6 +40,7 @@ Originally inspired by [LeaPhant's skyblock-stats](https://github.com/LeaPhant/s
 - Redis 7.0 or later
 - PostgreSQL 14 or later (optional)
 - Git (for submodule initialization)
+- zstd (to train the dictionaries that compress stored profiles)
 
 ## Installation
 
@@ -51,7 +52,7 @@ Update your system and install essential build tools:
 
 ```bash
 sudo pacman -Syu
-sudo pacman -S base-devel git
+sudo pacman -S base-devel git zstd
 ```
 
 ### Go Installation

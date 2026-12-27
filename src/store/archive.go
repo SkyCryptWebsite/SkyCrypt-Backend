@@ -41,7 +41,7 @@ type archiveRow struct {
 
 func runArchive() {
 	if _, err := exec.LookPath("zstd"); err != nil {
-		fmt.Println("[STORE] the zstd command is not installed, blobs stay at ingest compression")
+		fmt.Println("[STORE] the zstd command is not installed: stored profiles get no dictionary and take a lot more space")
 		return
 	}
 	dir, err := os.MkdirTemp("", "skycrypt-archive")
