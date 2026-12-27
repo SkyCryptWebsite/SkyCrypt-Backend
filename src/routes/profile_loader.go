@@ -6,6 +6,7 @@ import (
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
 	"skycrypt/src/utility"
+	"strings"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	"golang.org/x/sync/errgroup"
@@ -27,6 +28,19 @@ type profileParts struct {
 	museum bool
 	// name looks up the display name of a player given as a bare UUID (Name unset) alongside the fetch.
 	name bool
+}
+
+// memberUUID returns the UUID that a profile's members are listed under, for a UUID in any spelling or a username.
+func memberUUID(ctx context.Context, player string) (string, error) {
+	uuid := strings.ReplaceAll(strings.ToLower(player), "-", "")
+	if utility.IsUUID(uuid) {
+		return uuid, nil
+	}
+	uuid, err := api.GetUUIDContext(ctx, player)
+	if err != nil {
+		return "", loadError("Failed to resolve player", err)
+	}
+	return uuid, nil
 }
 
 // Member returns a copy of the requested player's member data. Hypixel leaves out the "profile" object of some

@@ -20,12 +20,6 @@ type ProfileInput struct {
 	ProfileID string `path:"profileId" doc:"Hypixel SkyBlock profile UUID or cute name" example:"00912956-3fd6-42ee-a166-3f649ceaf559"`
 }
 
-// MemberInput names a profile member by UUID, for the endpoints that read the profile without a Mojang lookup.
-type MemberInput struct {
-	UUID      string `path:"uuid" doc:"Minecraft UUID of the profile member" example:"4855c53ee4fb4100997600a92fc50984"`
-	ProfileID string `path:"profileId" doc:"Hypixel SkyBlock profile UUID or cute name" example:"00912956-3fd6-42ee-a166-3f649ceaf559"`
-}
-
 // PlayerInput names a player, for the endpoints that use their selected profile.
 type PlayerInput struct {
 	UUID string `path:"uuid" doc:"Minecraft UUID or username" example:"4855c53ee4fb4100997600a92fc50984"`

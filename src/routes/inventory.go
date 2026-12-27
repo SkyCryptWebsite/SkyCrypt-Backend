@@ -33,7 +33,7 @@ func registerInventory(humaAPI huma.API) {
 		Tags:      []string{"Stats"},
 		Responses: responses,
 	}), func(ctx context.Context, in *struct {
-		MemberInput
+		ProfileInput
 		PacksInput
 	}) (*jsonOutput, error) {
 		return inventoryResponse(ctx, in.UUID, in.ProfileID, in.enabledPacks)
@@ -43,8 +43,10 @@ func registerInventory(humaAPI huma.API) {
 func inventoryResponse(reqCtx context.Context, uuid string, profileId string, enabledPacks []string) (*jsonOutput, error) {
 	timeNow := time.Now()
 
-	// Members is keyed by the lowercase UUID, and the cache key is lowercased too.
-	uuid = strings.ToLower(uuid)
+	uuid, err := memberUUID(reqCtx, uuid)
+	if err != nil {
+		return nil, err
+	}
 	cacheKey := inventoryCacheKey(uuid, profileId, enabledPacks)
 	if cached := cachedJSON(reqCtx, cacheKey); cached != nil {
 		return cached, nil
@@ -62,7 +64,6 @@ func inventoryResponse(reqCtx context.Context, uuid string, profileId string, en
 }
 
 func buildInventory(ctx context.Context, uuid string, profileId string, enabledPacks []string) ([]byte, error) {
-	// The route takes a UUID, so the loader gets it as is rather than through a Mojang lookup.
 	data, err := loadProfileData(ctx, &models.MowojangResponse{UUID: uuid}, profileId, profileParts{museum: true})
 	if err != nil {
 		return nil, failedTo("Failed to fetch data", err)
