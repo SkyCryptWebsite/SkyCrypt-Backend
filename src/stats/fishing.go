@@ -95,7 +95,8 @@ func getTrophyFish(userProfile *skycrypttypes.Member) models.TrophyFishOutput {
 }
 
 func GetFishing(userProfile *skycrypttypes.Member, skillGearItems []models.ProcessedItem) models.FishingOuput {
-	output := models.FishingOuput{
+	kills := killsByMob(userProfile.PlayerStats.Kills)
+	return models.FishingOuput{
 		ItemsFished:        int(userProfile.PlayerStats.ItemsFished.Total),
 		Treasure:           int(userProfile.PlayerStats.ItemsFished.Treasure),
 		TreasureLarge:      int(userProfile.PlayerStats.ItemsFished.LargeTreasure),
@@ -104,41 +105,47 @@ func GetFishing(userProfile *skycrypttypes.Member, skillGearItems []models.Proce
 		ShredderBait:       int(userProfile.PlayerStats.ShredderRod.Bait),
 		Gear:               statsItems.GetSkillGear("fishing", skillGearItems),
 		TrophyFish:         getTrophyFish(userProfile),
-		WaterSeaCreatures:  []models.Kill{},
-		LavaSeaCreatures:   []models.Kill{},
+		WaterSeaCreatures:  seaCreatureKills(kills, constants.WATER_SEA_CREATURES),
+		LavaSeaCreatures:   seaCreatureKills(kills, constants.LAVA_SEA_CREATURES),
 	}
+}
 
-	for _, id := range constants.WATER_SEA_CREATURES {
-		if count, exists := userProfile.PlayerStats.Kills[id]; exists {
-			name := constants.MOB_NAMES[id]
-			if name == "" {
-				name = utility.TitleCase(id)
+// killsByMob adds up the kills of each mob. Hypixel counts them under the mob's name, under its name and level
+// ("sea_walker_4"), or partly under both.
+func killsByMob(kills map[string]float64) map[string]float64 {
+	output := make(map[string]float64, len(kills))
+	for id, count := range kills {
+		switch id {
+		case "pond_squid_300": // Plhlegblast. Without the level it would be a Squid.
+			id = "pond_squid_2"
+		case "pond_squid_2":
+		default:
+			if name := strings.TrimRight(id, "0123456789"); strings.HasSuffix(name, "_") {
+				id = strings.TrimSuffix(name, "_")
 			}
-
-			output.WaterSeaCreatures = append(output.WaterSeaCreatures, models.Kill{
-				Id:      id,
-				Name:    name,
-				Texture: fmt.Sprintf("%s/assets/static/sea_creatures/%s.webp", utility.GetDomain(), id),
-				Amount:  int(count),
-			})
 		}
+		output[id] += count
 	}
+	return output
+}
 
-	for _, id := range constants.LAVA_SEA_CREATURES {
-		if count, exists := userProfile.PlayerStats.Kills[id]; exists {
-			name := constants.MOB_NAMES[id]
-			if name == "" {
-				name = utility.TitleCase(id)
-			}
-
-			output.LavaSeaCreatures = append(output.LavaSeaCreatures, models.Kill{
-				Id:      id,
-				Name:    name,
-				Texture: fmt.Sprintf("%s/assets/static/sea_creatures/%s.webp", utility.GetDomain(), id),
-				Amount:  int(count),
-			})
+func seaCreatureKills(kills map[string]float64, ids []string) []models.Kill {
+	output := []models.Kill{}
+	for _, id := range ids {
+		count, exists := kills[id]
+		if !exists {
+			continue
 		}
+		name := constants.MOB_NAMES[id]
+		if name == "" {
+			name = utility.TitleCase(id)
+		}
+		output = append(output, models.Kill{
+			Id:      id,
+			Name:    name,
+			Texture: fmt.Sprintf("%s/assets/static/sea_creatures/%s.webp", utility.GetDomain(), id),
+			Amount:  int(count),
+		})
 	}
-
 	return output
 }
