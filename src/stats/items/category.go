@@ -78,23 +78,10 @@ func GetCategory(allItems []models.ProcessedItem, category string) []models.Proc
 func GetWeapons(allItems []models.ProcessedItem) models.WeaponsResult {
 	weapons := GetCategory(allItems, "weapon")
 
-	swords := GetCategory(allItems, "sword")
+	// The list is sorted best first.
 	var highestPriorityWeapon *models.ProcessedItem
-	for _, sword := range swords {
-		for _, weapon := range weapons {
-			if weapon.Source != "inventory" {
-				continue
-			}
-
-			if weapon.ItemIndex >= sword.ItemIndex {
-				highestPriorityWeapon = &weapon
-				break
-			}
-		}
-
-		if highestPriorityWeapon != nil {
-			break
-		}
+	if i := slices.IndexFunc(weapons, func(weapon models.ProcessedItem) bool { return weapon.Source == "inventory" }); i >= 0 {
+		highestPriorityWeapon = &weapons[i]
 	}
 
 	return models.WeaponsResult{
