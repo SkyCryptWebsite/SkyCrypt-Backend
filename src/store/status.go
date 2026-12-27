@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"skycrypt/src/db"
-
-	"github.com/gofiber/fiber/v3"
 )
 
 // The store is optional, so the backend runs without it. That makes a missing DATABASE_URL easy to miss, since
@@ -26,13 +24,9 @@ var (
 	lastOffLogs sync.Map // what -> time.Time
 )
 
-// Disable records why the store is off and prints it. Prefork children share the parent's reason, so only the
-// parent prints, unless the failure is the child's own (childToo).
-func Disable(reason string, childToo bool) {
+// Disable records why the store is off and prints it.
+func Disable(reason string) {
 	offReason.Store(&reason)
-	if fiber.IsChild() && !childToo {
-		return
-	}
 	fmt.Printf("[STORE] OFF: %s\n", oneLine(reason))
 	fmt.Println("[STORE]   Without it: leaderboards answer 503, nothing is served when Hypixel or Mojang fail,")
 	fmt.Println("[STORE]   and cache-only API keys get NOT_CACHED for everything not in Redis.")
@@ -79,7 +73,7 @@ func logStarted(version int) {
 
 // runHealthCheck pings Postgres and logs when it goes away and comes back. Writes fail and reads miss meanwhile;
 // nothing else changes, so the backend keeps answering from Hypixel and Redis.
-// It also brings the schema back when the database or its tables were dropped (see recovery.go). Parent only.
+// It also brings the schema back when the database or its tables were dropped (see recovery.go).
 func runHealthCheck() {
 	var downSince time.Time
 	for {

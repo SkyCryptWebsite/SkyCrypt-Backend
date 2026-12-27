@@ -28,7 +28,6 @@ func getSkyBlockItems() ([]models.HypixelItem, error) {
 		}
 	}
 
-	// Stale items still go to Redis: prefork children load them from there at startup.
 	body, fresh, err := withFallback(context.Background(), "skyblock_items", func() ([]byte, error) {
 		return getResourceBody("https://api.hypixel.net/v2/resources/skyblock/items")
 	}, func(ctx context.Context) ([]byte, time.Time, bool) {
@@ -80,29 +79,6 @@ func getResourceBody(url string) ([]byte, error) {
 	return body, nil
 }
 
-func getSkyBlockItemsFromCache(cachedData string) ([]models.HypixelItem, error) {
-	var json = jsoniter.ConfigCompatibleWithStandardLibrary
-
-	for i := 0; i < 60; i++ {
-		var err error
-		if cachedData == "" {
-			cachedData, err = redis.Get("skyblock_items")
-		}
-
-		if err == nil && cachedData != "" {
-			var data models.HypixelItemsResponse
-			err = json.Unmarshal([]byte(cachedData), &data)
-			if err == nil {
-				return data.Items, nil
-			} else {
-				fmt.Printf("%s\n", err)
-			}
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return nil, fmt.Errorf("timed out waiting for skyblock_items cache from main process")
-}
-
 func GetSkyBlockCollections() (map[string]models.HypixelCollection, error) {
 	cachedData, err := redis.Get("skyblock_collections")
 	if err == nil && cachedData != "" {
@@ -137,26 +113,6 @@ func GetSkyBlockCollections() (map[string]models.HypixelCollection, error) {
 	}
 
 	return data.Collections, nil
-}
-
-func getSkyBlockCollectionsFromCache(cachedData string) (map[string]models.HypixelCollection, error) {
-	var json = jsoniter.ConfigCompatibleWithStandardLibrary
-	for i := 0; i < 60; i++ {
-		var err error
-		if cachedData == "" {
-			cachedData, err = redis.Get("skyblock_collections")
-		}
-
-		if err == nil && cachedData != "" {
-			var data models.HypixelCollectionsResponse
-			err = json.Unmarshal([]byte(cachedData), &data)
-			if err == nil {
-				return data.Collections, nil
-			}
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	return nil, fmt.Errorf("timed out waiting for skyblock_collections cache from main process")
 }
 
 func processItems(items *[]models.HypixelItem) map[string]models.ProcessedHypixelItem {
@@ -234,29 +190,15 @@ func processCollections(collections map[string]models.HypixelCollection) models.
 	return output
 }
 
-func LoadSkyBlockItems(fromCache bool) error {
-	var items []models.HypixelItem
-	var err error
-
-	itemsCache, err := redis.Get("skyblock_items")
-	if fromCache || (itemsCache != "" && err == nil) {
-		items, err = getSkyBlockItemsFromCache(itemsCache)
-	} else {
-		items, err = getSkyBlockItems()
-	}
+func LoadSkyBlockItems() error {
+	items, err := getSkyBlockItems()
 	if err != nil {
 		return fmt.Errorf("failed to get SkyBlock items: %v", err)
 	}
 
 	constants.SetItems(processItems(&items))
 
-	collectionsCache, err := redis.Get("skyblock_collections")
-	var collections map[string]models.HypixelCollection
-	if fromCache || (collectionsCache != "" && err == nil) {
-		collections, err = getSkyBlockCollectionsFromCache(collectionsCache)
-	} else {
-		collections, err = GetSkyBlockCollections()
-	}
+	collections, err := GetSkyBlockCollections()
 	if err != nil {
 		return fmt.Errorf("failed to get SkyBlock collections: %v", err)
 	}

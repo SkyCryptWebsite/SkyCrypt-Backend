@@ -587,23 +587,12 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 	isGenericSkullInput := skullFallback.Texture != "" && strings.TrimSpace(input.SkyBlockID) == "" && id == "minecraft:player_head"
 
 	canRuntimeRender := !isGenericSkullInput && !textureCtx.DisableRuntimeRender
-	if canRuntimeRender && renderInMaster() {
-		// A prefork child never builds a renderer: the master renders queued items, and the result is read here
-		// once it is ready. Until then the item gets its fallback texture, cached only briefly.
-		if texture, ok := queuedRuntimeRender(input, textureCtx); ok {
-			noteRenderedTexture(texture)
-			return texture
-		}
-	} else if canRuntimeRender {
-		renderer := currentCustomResourceRenderer()
-		if renderer == nil {
-			stats.RuntimeRenderSkipped++
-		} else if texture, ok := runtimeRenderTexture(renderer, input, textureCtx, stats); ok {
-			noteRenderedTexture(texture)
-			return texture
-		}
-	} else {
+	renderer := currentCustomResourceRenderer()
+	if !canRuntimeRender || renderer == nil {
 		stats.RuntimeRenderSkipped++
+	} else if texture, ok := runtimeRenderTexture(renderer, input, textureCtx, stats); ok {
+		noteRenderedTexture(texture)
+		return texture
 	}
 
 	if skullFallback.Texture != "" {
@@ -688,9 +677,7 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 	{
 		itemMap = itemTextureInputRenderMap(input)
 		customTexture, err := renderer.RenderItemNBTWithPackIDs(itemMap, packIDsForRenderer(renderPackIDs))
-		if stats != nil {
-			stats.RenderAttempts++
-		}
+		stats.RenderAttempts++
 		if err != nil {
 			renderErr = err
 		}
@@ -707,9 +694,7 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 		if renderErr != nil && id != "" && vanillaItemResourceExists(id) {
 			if vanillaItem := vanillaRenderItem(itemMap, id); vanillaItem != nil {
 				customTexture, err := renderer.RenderItemNBTWithPackIDs(vanillaItem, packIDsForRenderer(renderPackIDs))
-				if stats != nil {
-					stats.RenderAttempts++
-				}
+				stats.RenderAttempts++
 				// The plain item rendering is enough: that the packs have nothing for the SkyBlock item is normal.
 				renderErr = err
 				if customTexture != nil && customTexture.Path != "" && texturePackEnabled(customTexture.TexturePackID, textureCtx.EnabledPackSet) {

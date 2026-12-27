@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,16 +24,8 @@ func InitPostgres(url string) error {
 	if err != nil {
 		return fmt.Errorf("invalid DATABASE_URL: %v", err)
 	}
-	// Every prefork process opens its own pool, and the instance is shared with the frontend, CMS and Umami.
-	// Children only read stored data when Hypixel fails or a key may only read cached data, so they keep few
-	// connections and let idle ones go. The parent does all the writing.
-	if fiber.IsChild() {
-		config.MaxConns = 2
-		config.MinConns = 0
-		config.MaxConnIdleTime = time.Minute
-	} else {
-		config.MaxConns = 8
-	}
+	// The instance is shared with the frontend, CMS and Umami.
+	config.MaxConns = 8
 	config.ConnConfig.Tracer = telemetry.PostgresTracer{}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -46,8 +36,8 @@ func InitPostgres(url string) error {
 		return fmt.Errorf("could not connect to Postgres: %v", err)
 	}
 	err = pool.Ping(ctx)
-	// The parent creates a missing database (dropped, or never created) instead of running without one.
-	if IsMissingDatabase(err) && !fiber.IsChild() {
+	// A missing database (dropped, or never created) is created instead of running without one.
+	if IsMissingDatabase(err) {
 		if _, createErr := EnsureDatabase(ctx, url); createErr != nil {
 			err = fmt.Errorf("%w; creating it failed: %v", err, createErr)
 		} else {
@@ -63,9 +53,7 @@ func InitPostgres(url string) error {
 	pgPool = pool
 	pgMutex.Unlock()
 
-	if !fiber.IsChild() {
-		fmt.Print("[POSTGRES] Postgres connected successfully\n")
-	}
+	fmt.Print("[POSTGRES] Postgres connected successfully\n")
 	return nil
 }
 

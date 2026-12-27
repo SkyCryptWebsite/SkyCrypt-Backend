@@ -182,15 +182,6 @@ func cachedTextureForStableKey(stableKey string, packSignature string, enabledPa
 		return cachedTextureByKey(textureCacheKey("vanilla", stableKey), enabledPacks)
 	}
 
-	if texture, ok := cachedTextureForStableKeyInMemory(stableKey, packSignature, enabledPackIDs, enabledPacks, legacyKeys...); ok {
-		return texture, true
-	}
-	scheduleRenderedTextureIndexRefresh()
-
-	return AppliedItemTexture{}, false
-}
-
-func cachedTextureForStableKeyInMemory(stableKey string, packSignature string, enabledPackIDs []string, enabledPacks map[string]struct{}, legacyKeys ...string) (AppliedItemTexture, bool) {
 	if texture, ok := cachedTextureByKey(textureCacheKey(packSignature, stableKey), enabledPacks); ok {
 		return texture, true
 	}

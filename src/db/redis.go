@@ -14,8 +14,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/gofiber/fiber/v3"
-
 	"github.com/klauspost/compress/zstd"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
@@ -28,20 +26,10 @@ var clientMutex sync.RWMutex
 // Values at least this big are stored zstd-compressed; small identity keys aren't worth the frame overhead.
 const compressMinBytes = 1024
 
-// Sized explicitly: the defaults follow GOMAXPROCS at package init, before a prefork child drops to one core, so
-// every child kept an encoder per CPU, each with a 16 MB window once it compressed a large body (about 140 MB per
-// child measured). A prefork child serves on one core, so one encoder and one decoder are all it can use; the parent
-// (or a single process) keeps two for its ingest workers. A 1 MB window still finds most repeats in a profile, and
-// the encoder and decoder together hold a few MB instead of about 22 MB.
-var codecConcurrency = codecWorkers()
-
-// A process serving alone compresses and decompresses for requests on every core, so it gets one per core, up to 8.
-func codecWorkers() int {
-	if fiber.IsChild() {
-		return 1
-	}
-	return min(max(2, runtime.GOMAXPROCS(0)), 8)
-}
+// Requests on every core compress and decompress, so there is one encoder and one decoder per core, up to 8, and two at
+// least for the ingest workers. A 1 MB window still finds most repeats in a profile, and an encoder and decoder
+// together hold a few MB instead of about 22 MB.
+var codecConcurrency = min(max(2, runtime.GOMAXPROCS(0)), 8)
 
 // The fastest level: the large values are Hypixel bodies, which are mostly base64 of gzipped NBT and barely
 // compress further. On real profiles the default level took 45% longer (10.9 ms against 7.6 ms per body, inside
@@ -136,7 +124,6 @@ func InitRedis(addr string, password string, db int) error {
 	clientMutex.Lock()
 	defer clientMutex.Unlock()
 
-	// Don't use sync.Once with prefork mode - each process needs its own connection
 	poolSize := redisOptionInt("REDIS_POOL_SIZE", 25)
 	minIdleConns := redisOptionInt("REDIS_MIN_IDLE_CONNS", 10)
 	poolTimeoutSeconds := redisOptionInt("REDIS_POOL_TIMEOUT_SECONDS", 2)
@@ -173,15 +160,11 @@ func InitRedis(addr string, password string, db int) error {
 			redisClient = nil
 			return fmt.Errorf("could not connect to Redis: %v", err)
 		}
-		if !fiber.IsChild() {
-			fmt.Printf("[REDIS] Waiting for Redis to be ready (attempt %d/%d): %v\n", i+1, maxRetries, err)
-		}
+		fmt.Printf("[REDIS] Waiting for Redis to be ready (attempt %d/%d): %v\n", i+1, maxRetries, err)
 		time.Sleep(time.Second * 2)
 	}
 
-	if !fiber.IsChild() {
-		fmt.Print("[REDIS] Redis connected successfully\n")
-	}
+	fmt.Print("[REDIS] Redis connected successfully\n")
 	if utility.IsForensicsEnabled() {
 		go forensics.NewPoolMonitor().MonitorRedisPool(redisClient)
 	}

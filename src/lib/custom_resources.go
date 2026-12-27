@@ -18,8 +18,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gofiber/fiber/v3"
-
 	mr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer"
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	"golang.org/x/sync/errgroup"
@@ -35,14 +33,9 @@ var itemTextureCache = make(map[string]AppliedItemTexture)
 // a scan of the whole cache under the write lock, which held up every texture lookup in production.
 var orderedTextureCache = make(map[string]AppliedItemTexture)
 var itemTextureCacheMu sync.RWMutex
-var renderedTextureIndexReloadMu sync.Mutex
+var renderedTextureIndexCacheDirMu sync.Mutex
 var renderedTextureIndexCacheDir string
-var renderedTextureIndexLastLazyReload time.Time
-var renderedTextureIndexLastDirModTime time.Time
-var renderedTextureIndexReloadInFlight bool
 var customResourceRendererMu sync.Mutex
-var customResourceRendererConfigMu sync.RWMutex
-var customResourceRendererConfig customResourceRendererSettings
 var resourcePackConfigsOnce sync.Once
 var resourcePackConfigs []models.ResourcePackConfig
 var resourcePackConfigsErr error
@@ -50,11 +43,6 @@ var resourcePackConfigsErr error
 var vanillaAssetsMu sync.RWMutex
 var vanillaAssets *vanillaAssetIndex
 var itemTextureResolutionGroup singleflight.Group
-
-// Runtime renders are indexed as they arrive (noteRenderedTexture), so the directory scan only has to catch files
-// written some other way, such as the master's pre-render. Every scan lists the whole directory.
-var renderedTextureIndexLazyReloadInterval = 2 * time.Minute
-var loadRenderedTextureIndexForRefresh = refreshRenderedTextureIndex
 
 const (
 	renderedResourcePackManifestSchemaVersion  = 2
@@ -147,16 +135,6 @@ func debugFilenameIdentifier(value string) string {
 	return strings.ReplaceAll(value, "_", ":")
 }
 
-func logCustomResourceRoutine(format string, args ...any) {
-	if fiber.IsChild() {
-		if utility.IsVerboseLogging() || strings.EqualFold(os.Getenv("VERBOSE_LOGGING"), "true") {
-			fmt.Printf(format+"\n", args...)
-		}
-		return
-	}
-	fmt.Printf(format+"\n", args...)
-}
-
 func resolveCustomResourceRendererConfig() (customResourceRendererSettings, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -172,22 +150,6 @@ func resolveCustomResourceRendererConfig() (customResourceRendererSettings, erro
 	}, nil
 }
 
-func rememberCustomResourceRendererConfig(config customResourceRendererSettings) {
-	customResourceRendererConfigMu.Lock()
-	customResourceRendererConfig = config
-	customResourceRendererConfigMu.Unlock()
-}
-
-func currentCustomResourceRendererConfig() (customResourceRendererSettings, bool) {
-	customResourceRendererConfigMu.RLock()
-	config := customResourceRendererConfig
-	customResourceRendererConfigMu.RUnlock()
-	if strings.TrimSpace(config.CacheDir) == "" || strings.TrimSpace(config.ResourcePacksPath) == "" || strings.TrimSpace(config.AssetsPath) == "" {
-		return customResourceRendererSettings{}, false
-	}
-	return config, true
-}
-
 func currentCustomResourceRenderer() *mr.Renderer {
 	customResourceRendererMu.Lock()
 	renderer := customResourceRenderer
@@ -195,33 +157,14 @@ func currentCustomResourceRenderer() *mr.Renderer {
 	return renderer
 }
 
-func PrepareCustomResourceCache() error {
-	config, err := resolveCustomResourceRendererConfig()
-	if err != nil {
-		return err
-	}
-	rememberCustomResourceRendererConfig(config)
-
-	renderedDir := filepath.Join(config.CacheDir, "rendered")
-	timeNow := time.Now()
-	loaded, err := reloadRenderedTextureIndex(config.CacheDir)
-	if err != nil {
-		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to read cache directory: %v", err)
-	}
-	logCustomResourceRoutine("[CUSTOM_RESOURCES] Loaded %s cached textures from %s in %s", utility.AddCommas(loaded), renderedDir, time.Since(timeNow))
-	return nil
-}
-
-// StartCustomResources starts the renderer and pre-renders the resource packs that changed since the last start. With
-// background it returns before the pre-render is done, and the server uses the earlier renders and live renders until
-// then. That needs a single process: prefork children don't learn when the main process has replaced a render.
-func StartCustomResources(background bool) error {
+// StartCustomResources starts the renderer and pre-renders the resource packs that changed since the last start. It
+// returns before the pre-render is done, and the server uses the earlier renders and live renders until then.
+func StartCustomResources() error {
 	timeNow := time.Now()
 	config, err := resolveCustomResourceRendererConfig()
 	if err != nil {
 		return err
 	}
-	rememberCustomResourceRendererConfig(config)
 	if err := normalizeResourcePackJSON(config.ResourcePacksPath); err != nil {
 		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to normalize resource-pack JSON: %v", err)
 	}
@@ -234,7 +177,7 @@ func StartCustomResources(background bool) error {
 	customResourceRendererMu.Lock()
 	customResourceRenderer = renderer
 	customResourceRendererMu.Unlock()
-	logCustomResourceRoutine("[CUSTOM_RESOURCES] Started SkyCrypt renderer instance in %s", time.Since(timeNow))
+	fmt.Printf("[CUSTOM_RESOURCES] Started SkyCrypt renderer instance in %s\n", time.Since(timeNow))
 
 	preRender, err := prepareSkyBlockPreRender(config, preRenderSkyBlockItemIDs())
 	if err != nil {
@@ -246,21 +189,17 @@ func StartCustomResources(background bool) error {
 	if err != nil {
 		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to read cache directory: %v", err)
 	}
-	logCustomResourceRoutine("[CUSTOM_RESOURCES] Loaded %s cached textures from %s in %s", utility.AddCommas(loaded), filepath.Join(config.CacheDir, "rendered"), time.Since(timeNowv2))
+	fmt.Printf("[CUSTOM_RESOURCES] Loaded %s cached textures from %s in %s\n", utility.AddCommas(loaded), filepath.Join(config.CacheDir, "rendered"), time.Since(timeNowv2))
 
 	if preRender != nil {
-		if background {
-			go func() {
-				if err := preRender.run(true); err != nil {
-					fmt.Printf("%v\n", err)
-				}
-			}()
-		} else if err := preRender.run(false); err != nil {
-			return err
-		}
+		go func() {
+			if err := preRender.run(); err != nil {
+				fmt.Printf("%v\n", err)
+			}
+		}()
 	}
 
-	logCustomResourceRoutine("[CUSTOM_RESOURCES] SkyCrypt renderer initialized successfully with %s textures in %s", utility.AddCommas(itemTextureCacheLen()), time.Since(timeNow))
+	fmt.Printf("[CUSTOM_RESOURCES] SkyCrypt renderer initialized successfully with %s textures in %s\n", utility.AddCommas(itemTextureCacheLen()), time.Since(timeNow))
 
 	return nil
 }
@@ -336,31 +275,22 @@ func prepareSkyBlockPreRender(config customResourceRendererSettings, itemIDs []s
 	return preRender, nil
 }
 
-// run renders the packs, then switches the index to the new renders and records them in the manifest. In the background
-// the replaced files stay until the next start, because pages and caches still point at them.
-func (p *skyBlockPreRender) run(background bool) error {
+// run renders the packs, then switches the index to the new renders and records them in the manifest. The replaced files
+// stay until the next start, because pages and caches still point at them.
+func (p *skyBlockPreRender) run() error {
 	options := mr.PreRenderOptions{Overwrite: true}
-	if !background {
-		options.ProgressWriter = os.Stdout
-		options.ShowProgress = true
-	}
 	timeNow := time.Now()
 	rendered, err := warmConfiguredSkyBlockTexturesWithResult(context.Background(), p.config.CacheDir, p.config.ResourcePacksPath, p.config.AssetsPath, p.packIDs, p.itemIDs, options)
 	if err != nil {
 		return err
 	}
 
-	renderedDir := filepath.Join(p.config.CacheDir, "rendered")
 	replaced := slices.DeleteFunc(slices.Clone(p.earlierFiles), func(name string) bool {
 		_, kept := rendered[name]
 		return kept
 	})
-	if background {
-		setReplacedRenders(replaced)
-		p.manifest.ReplacedFiles = replaced
-	} else if err := removeRenderedFiles(renderedDir, replaced); err != nil {
-		return fmt.Errorf("[CUSTOM_RESOURCES] Failed to clean stale rendered textures: %v", err)
-	}
+	setReplacedRenders(replaced)
+	p.manifest.ReplacedFiles = replaced
 
 	loaded, err := reloadRenderedTextureIndex(p.config.CacheDir)
 	if err != nil {

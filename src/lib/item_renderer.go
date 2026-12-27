@@ -64,8 +64,7 @@ const fallbackItemCacheTTL = time.Minute
 
 var (
 	resolvedItemTextures = localcache.NewLocalCache[AppliedItemTexture](8192)
-	// Only the hottest files: the OS page cache already holds the rest once for every prefork process, while this
-	// cache is a copy per process.
+	// Only the hottest files: the OS page cache already holds the rest.
 	textureFileBytes = localcache.NewLocalCache[[]byte](512)
 )
 

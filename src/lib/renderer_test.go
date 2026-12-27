@@ -3,7 +3,6 @@ package lib
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -14,9 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 	"golang.org/x/sync/singleflight"
@@ -152,11 +149,6 @@ func withRenderItemGlobals(t testing.TB) {
 	previousCache := itemTextureCache
 	previousOrderedCache := orderedTextureCache
 	previousRenderedCacheDir := renderedTextureIndexCacheDir
-	previousRenderedReload := renderedTextureIndexLastLazyReload
-	previousRenderedModTime := renderedTextureIndexLastDirModTime
-	previousRenderedInFlight := renderedTextureIndexReloadInFlight
-	previousLoader := loadRenderedTextureIndexForRefresh
-	previousReloadInterval := renderedTextureIndexLazyReloadInterval
 
 	customResourceRenderer = nil
 	constants.SetItems(map[string]models.ProcessedHypixelItem{})
@@ -164,11 +156,6 @@ func withRenderItemGlobals(t testing.TB) {
 	orderedTextureCache = map[string]AppliedItemTexture{}
 	itemTextureResolutionGroup = singleflight.Group{}
 	renderedTextureIndexCacheDir = ""
-	renderedTextureIndexLastLazyReload = time.Time{}
-	renderedTextureIndexLastDirModTime = time.Time{}
-	renderedTextureIndexReloadInFlight = false
-	loadRenderedTextureIndexForRefresh = LoadRenderedTextureIndex
-	renderedTextureIndexLazyReloadInterval = 5 * time.Second
 
 	t.Cleanup(func() {
 		customResourceRenderer = previousRenderer
@@ -176,11 +163,6 @@ func withRenderItemGlobals(t testing.TB) {
 		itemTextureCache = previousCache
 		orderedTextureCache = previousOrderedCache
 		renderedTextureIndexCacheDir = previousRenderedCacheDir
-		renderedTextureIndexLastLazyReload = previousRenderedReload
-		renderedTextureIndexLastDirModTime = previousRenderedModTime
-		renderedTextureIndexReloadInFlight = previousRenderedInFlight
-		loadRenderedTextureIndexForRefresh = previousLoader
-		renderedTextureIndexLazyReloadInterval = previousReloadInterval
 		itemTextureResolutionGroup = singleflight.Group{}
 	})
 }
@@ -618,7 +600,6 @@ func TestOverclockerPackCacheIsolation(t *testing.T) {
 	}
 
 	customResourceRenderer = nil
-	renderedTextureIndexLastLazyReload = time.Time{}
 	loaded, err := reloadRenderedTextureIndex(cacheDir)
 	if err != nil {
 		t.Fatal(err)
@@ -820,131 +801,6 @@ func TestRendererCacheVersionInvalidationPrecedesIndexReload(t *testing.T) {
 	}
 }
 
-func TestLazyRefreshIsNonBlockingAndSingleFlight(t *testing.T) {
-	withRenderItemGlobals(t)
-
-	cacheDir := t.TempDir()
-	renderedDir := filepath.Join(cacheDir, "rendered")
-	if err := os.MkdirAll(renderedDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(renderedDir, "skyblock=NEW_ITEM__pack=HYPIXEL_PLUS__hash=new.webp"), []byte("test"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	itemTextureCache["runtime-only"] = AppliedItemTexture{Texture: "runtime-texture", TexturePack: "HYPIXEL_PLUS"}
-	renderedTextureIndexCacheDir = cacheDir
-	renderedTextureIndexLastLazyReload = time.Time{}
-	renderedTextureIndexLastDirModTime = time.Time{}
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var calls atomic.Int32
-	loadRenderedTextureIndexForRefresh = func(string) (int, error) {
-		if calls.Add(1) == 1 {
-			close(started)
-		}
-		<-release
-		return 0, nil
-	}
-
-	context := NewTextureApplyContext([]string{"HYPIXEL_PLUS"})
-	if texture, ok := cachedTextureForStableKey("skyblock:MISSING_ITEM", context.PackSignature, context.EnabledPackIDs, context.EnabledPackSet); ok {
-		t.Fatalf("unexpected cache hit: %#v", texture)
-	}
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("background refresh did not start")
-	}
-	if texture := itemTextureCache["runtime-only"]; texture.Texture != "runtime-texture" {
-		t.Fatalf("background refresh cleared runtime cache entry: %#v", texture)
-	}
-
-	for range 20 {
-		cachedTextureForStableKey("skyblock:ANOTHER_MISS", context.PackSignature, context.EnabledPackIDs, context.EnabledPackSet)
-	}
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("refresh loader calls = %d, want 1", got)
-	}
-
-	close(release)
-	waitForRenderedTextureRefresh(t)
-}
-
-func TestLazyRefreshSkipsUnchangedDirectory(t *testing.T) {
-	withRenderItemGlobals(t)
-
-	cacheDir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(cacheDir, "rendered"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reloadRenderedTextureIndex(cacheDir); err != nil {
-		t.Fatal(err)
-	}
-	renderedTextureIndexLastLazyReload = time.Time{}
-
-	var calls atomic.Int32
-	loadRenderedTextureIndexForRefresh = func(string) (int, error) {
-		calls.Add(1)
-		return 0, nil
-	}
-	scheduleRenderedTextureIndexRefresh()
-	waitForRenderedTextureRefresh(t)
-	if got := calls.Load(); got != 0 {
-		t.Fatalf("unchanged directory triggered %d refreshes", got)
-	}
-}
-
-func TestLazyRefreshLoadsChangesWithoutClearingRuntimeCache(t *testing.T) {
-	withRenderItemGlobals(t)
-
-	cacheDir := t.TempDir()
-	renderedDir := filepath.Join(cacheDir, "rendered")
-	if err := os.MkdirAll(renderedDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reloadRenderedTextureIndex(cacheDir); err != nil {
-		t.Fatal(err)
-	}
-	itemTextureCache["runtime-only"] = AppliedItemTexture{Texture: "runtime-texture", TexturePack: "HYPIXEL_PLUS"}
-	newPath := filepath.Join(renderedDir, "skyblock=NEW_ITEM__pack=HYPIXEL_PLUS__hash=new.webp")
-	if err := os.WriteFile(newPath, []byte("test"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	future := time.Now().Add(time.Second)
-	if err := os.Chtimes(renderedDir, future, future); err != nil {
-		t.Fatal(err)
-	}
-	renderedTextureIndexLastLazyReload = time.Time{}
-
-	scheduleRenderedTextureIndexRefresh()
-	waitForRenderedTextureRefresh(t)
-	if texture := itemTextureCache["runtime-only"]; texture.Texture != "runtime-texture" {
-		t.Fatalf("additive refresh cleared runtime cache entry: %#v", texture)
-	}
-	context := NewTextureApplyContext([]string{"HYPIXEL_PLUS"})
-	texture, ok := cachedStableSkyBlockTexture("NEW_ITEM", context)
-	if !ok || texture.TexturePack != "HYPIXEL_PLUS" {
-		t.Fatalf("changed directory entry was not loaded: %#v", texture)
-	}
-}
-
-func TestLazyRefreshMissingDirectoryPreservesMemory(t *testing.T) {
-	withRenderItemGlobals(t)
-
-	itemTextureCache["runtime-only"] = AppliedItemTexture{Texture: "runtime-texture", TexturePack: "HYPIXEL_PLUS"}
-	renderedTextureIndexCacheDir = filepath.Join(t.TempDir(), "missing-cache")
-	renderedTextureIndexLastLazyReload = time.Time{}
-	scheduleRenderedTextureIndexRefresh()
-	waitForRenderedTextureRefresh(t)
-	if texture := itemTextureCache["runtime-only"]; texture.Texture != "runtime-texture" {
-		t.Fatalf("missing rendered directory cleared runtime cache entry: %#v", texture)
-	}
-	if renderedTextureIndexReloadInFlight {
-		t.Fatal("missing rendered directory started a refresh")
-	}
-}
-
 func TestItemTextureResolutionCacheKeyPreservesPackOrder(t *testing.T) {
 	withRenderItemGlobals(t)
 
@@ -985,67 +841,6 @@ func BenchmarkApplyTextureInputCachedModels_1600Items(b *testing.B) {
 			}
 		}
 	}
-}
-
-func TestLazyRefreshClearsInFlightAfterFailureOrPanic(t *testing.T) {
-	for _, test := range []struct {
-		name   string
-		loader func(string) (int, error)
-	}{
-		{
-			name: "error",
-			loader: func(string) (int, error) {
-				return 0, errors.New("refresh failed")
-			},
-		},
-		{
-			name: "panic",
-			loader: func(string) (int, error) {
-				panic("refresh panicked")
-			},
-		},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			withRenderItemGlobals(t)
-
-			cacheDir := t.TempDir()
-			renderedDir := filepath.Join(cacheDir, "rendered")
-			if err := os.MkdirAll(renderedDir, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(renderedDir, "skyblock=NEW_ITEM__pack=HYPIXEL_PLUS__hash=new.webp"), []byte("test"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			renderedTextureIndexCacheDir = cacheDir
-			renderedTextureIndexLastLazyReload = time.Time{}
-			renderedTextureIndexLastDirModTime = time.Time{}
-			loadRenderedTextureIndexForRefresh = test.loader
-
-			scheduleRenderedTextureIndexRefresh()
-			waitForRenderedTextureRefresh(t)
-			renderedTextureIndexReloadMu.Lock()
-			inFlight := renderedTextureIndexReloadInFlight
-			renderedTextureIndexReloadMu.Unlock()
-			if inFlight {
-				t.Fatal("failed refresh left in-flight state set")
-			}
-		})
-	}
-}
-
-func waitForRenderedTextureRefresh(t *testing.T) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		renderedTextureIndexReloadMu.Lock()
-		inFlight := renderedTextureIndexReloadInFlight
-		renderedTextureIndexReloadMu.Unlock()
-		if !inFlight {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("timed out waiting for rendered texture index refresh")
 }
 
 func readAppliedTextureBytes(t *testing.T, cacheDir string, texture AppliedItemTexture) []byte {
@@ -1102,51 +897,7 @@ func TestRenderItemRejectsUnknownOrEmptyItemID(t *testing.T) {
 	}
 }
 
-func TestRefreshRenderedTextureIndexOnlyIndexesNewFiles(t *testing.T) {
-	withRenderItemGlobals(t)
-
-	cacheDir := t.TempDir()
-	renderedDir := filepath.Join(cacheDir, "rendered")
-	if err := os.MkdirAll(renderedDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write := func(item string) string {
-		path := filepath.Join(renderedDir, "skyblock="+item+"__pack=HYPIXEL_PLUS__hash="+strings.ToLower(item)+".webp")
-		if err := os.WriteFile(path, []byte("test"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	write("FIRST_ITEM")
-	second := write("SECOND_ITEM")
-	if loaded, err := reloadRenderedTextureIndex(cacheDir); err != nil || loaded != 2 {
-		t.Fatalf("initial load indexed %d (%v), want 2", loaded, err)
-	}
-
-	write("THIRD_ITEM")
-	if loaded, err := refreshRenderedTextureIndex(cacheDir); err != nil || loaded != 1 {
-		t.Fatalf("refresh indexed %d (%v), want only the 1 new file", loaded, err)
-	}
-	context := NewTextureApplyContext([]string{"HYPIXEL_PLUS"})
-	for _, item := range []string{"FIRST_ITEM", "SECOND_ITEM", "THIRD_ITEM"} {
-		if _, ok := cachedStableSkyBlockTexture(item, context); !ok {
-			t.Fatalf("%s missing after the refresh", item)
-		}
-	}
-	if loaded, err := refreshRenderedTextureIndex(cacheDir); err != nil || loaded != 0 {
-		t.Fatalf("refresh with nothing new indexed %d (%v)", loaded, err)
-	}
-
-	// A removed file means the cache was cleared: everything is indexed again from what is there.
-	if err := os.Remove(second); err != nil {
-		t.Fatal(err)
-	}
-	if loaded, err := refreshRenderedTextureIndex(cacheDir); err != nil || loaded != 2 {
-		t.Fatalf("refresh after a removal indexed %d (%v), want a full reload of 2", loaded, err)
-	}
-}
-
-func TestNoteRenderedTextureIndexesWithoutScan(t *testing.T) {
+func TestNoteRenderedTextureIndexesNewRender(t *testing.T) {
 	withRenderItemGlobals(t)
 
 	cacheDir := t.TempDir()
@@ -1159,26 +910,11 @@ func TestNoteRenderedTextureIndexesWithoutScan(t *testing.T) {
 	}
 	context := NewTextureApplyContext([]string{"HYPIXEL_PLUS"})
 
-	// A result whose file isn't on disk is skipped: a scan would miss it and reload everything.
-	missing := "skyblock=MISSING_ITEM__pack=HYPIXEL_PLUS__hash=gone.webp"
-	noteRenderedTexture(AppliedItemTexture{Texture: publicCacheTextureURL(filepath.Join(renderedDir, missing)), TexturePack: "HYPIXEL_PLUS"})
-	if _, ok := cachedStableSkyBlockTexture("MISSING_ITEM", context); ok {
-		t.Fatal("render without a file was indexed")
-	}
-
 	fileName := "skyblock=NEW_ITEM__pack=HYPIXEL_PLUS__hash=new.webp"
-	if err := os.WriteFile(filepath.Join(renderedDir, fileName), []byte("test"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	noteRenderedTexture(AppliedItemTexture{Texture: publicCacheTextureURL(filepath.Join(renderedDir, fileName)), TexturePack: "HYPIXEL_PLUS"})
 	texture, ok := cachedStableSkyBlockTexture("NEW_ITEM", context)
 	if !ok || texture.TexturePack != "HYPIXEL_PLUS" {
 		t.Fatalf("noted render was not indexed: %#v", texture)
-	}
-
-	// The scan that follows finds nothing new and nothing gone, so it doesn't reload the index.
-	if loaded, err := refreshRenderedTextureIndex(cacheDir); err != nil || loaded != 0 {
-		t.Fatalf("refresh after note loaded %d, err %v", loaded, err)
 	}
 }
 

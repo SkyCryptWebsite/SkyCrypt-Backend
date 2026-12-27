@@ -176,22 +176,18 @@ func cachedTag(ctx context.Context) string {
 
 var responseGroup singleflight.Group
 
-// A build parses a multi-MB profile and decodes its inventories, allocating tens of MB. Prefork children run on one
-// core, so a burst of builds can't finish sooner, it only multiplies memory; extra builds wait for a slot.
+// A build parses a multi-MB profile and decodes its inventories, allocating tens of MB. More
+// builds than the cores can run don't finish sooner, they only multiply memory; extra builds wait for a slot.
 var buildSlots = make(chan struct{}, maxConcurrentBuilds())
 
 // errServerBusy is a build that waited for a slot until its deadline.
 var errServerBusy = errors.New("the server is busy; try again shortly")
 
-// maxConcurrentBuilds is SKYCRYPT_MAX_BUILDS: profile builds one process runs at once. The default is 8 for a
-// prefork child, and twice the cores, at least 8, for a process serving alone, whose builds share all cores.
-// GOMAXPROCS is read at package init, before Fiber drops a child to one core, so a child is told apart by IsChild.
+// maxConcurrentBuilds is SKYCRYPT_MAX_BUILDS: profile builds that run at once. The default is twice the cores, at
+// least 8.
 func maxConcurrentBuilds() int {
 	if n, err := strconv.Atoi(os.Getenv("SKYCRYPT_MAX_BUILDS")); err == nil && n > 0 {
 		return n
-	}
-	if fiber.IsChild() {
-		return 8
 	}
 	return max(8, 2*runtime.GOMAXPROCS(0))
 }
