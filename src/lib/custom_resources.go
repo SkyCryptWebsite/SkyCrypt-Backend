@@ -222,9 +222,7 @@ func prepareSkyBlockPreRender(config customResourceRendererSettings, itemIDs []s
 	renderedCounts := renderedSkyBlockCounts(names)
 
 	packIDs, reason := packsToPreRender(manifest, saved, renderedCounts)
-	if forceSkyBlockPreRender() {
-		packIDs, reason = defaultResourcePackIDs(), "forced by SKYCRYPT_FORCE_RESOURCEPACK_PRERENDER"
-	} else if manifestErr != nil {
+	if manifestErr != nil {
 		reason = fmt.Sprintf("manifest cannot be read: %v", manifestErr)
 	}
 	if len(packIDs) == 0 {

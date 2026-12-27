@@ -358,11 +358,6 @@ func renderedSkyBlockCounts(names []string) map[string]int {
 	return counts
 }
 
-func forceSkyBlockPreRender() bool {
-	value := strings.ToLower(strings.TrimSpace(os.Getenv("SKYCRYPT_FORCE_RESOURCEPACK_PRERENDER")))
-	return value == "1" || value == "true" || value == "yes"
-}
-
 func writeRenderedResourcePackManifest(cacheDir string, manifest renderedResourcePackManifest) error {
 	manifestPath := renderedResourcePackManifestPath(cacheDir)
 	if err := os.MkdirAll(filepath.Dir(manifestPath), 0755); err != nil {

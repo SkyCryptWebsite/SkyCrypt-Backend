@@ -135,7 +135,7 @@ func SetupRoutes(app *fiber.App) {
 
 	// Raw routes stay out of the OpenAPI spec.
 	if hypixelsync.ReceiveEnabled() {
-		app.Post(hypixelsync.ReceivePath(), hypixelsync.Handler())
+		app.Post(hypixelsync.ReceivePath, hypixelsync.Handler())
 	}
 
 	humaAPI := routes.NewAPI(app, string(apiReferenceIntro))
