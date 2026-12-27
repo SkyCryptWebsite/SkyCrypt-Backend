@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"skycrypt/src/db"
+	"skycrypt/src/utility"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -171,6 +172,9 @@ func syncBoards(ctx context.Context, entity string, old *boardState, now boardSt
 			mode := modeNames[now.mode]
 			sameBoards := old != nil && old.ranked && old.mode == now.mode
 			for key, value := range now.values {
+				if unranked(key) {
+					continue
+				}
 				var prev *statValue
 				if sameBoards {
 					if p, ok := old.values[key]; ok {
@@ -236,7 +240,7 @@ func forceSync(ctx context.Context, entity string, state boardState) error {
 		for key, value := range state.values {
 			for _, mode := range Modes {
 				board := boardKey(key, mode)
-				if state.ranked && (mode == "all" || mode == own) {
+				if state.ranked && !unranked(key) && (mode == "all" || mode == own) {
 					putEntry(ctx, pipe, board, boardScore(key, value.value), entity, size)
 				} else {
 					removeEntry(ctx, pipe, board, entity)
@@ -290,6 +294,10 @@ func runLeaderboards() {
 					fmt.Printf("[STORE] could not check the leaderboards: %v\n", err)
 				} else if len(lost) > 0 {
 					fmt.Printf("[STORE] Redis lost %d leaderboards (%s, ...); rebuilding\n", len(lost), lost[0])
+					utility.ReportEvent(utility.Event{
+						Level: utility.EventWarning, Icon: utility.IconWarning, Title: "Redis lost some leaderboards",
+						Text: fmt.Sprintf("**%s** boards are being rebuilt. This usually means Redis ran out of memory.", utility.AddCommas(len(lost))),
+					})
 					warnAboutEviction(ctx)
 					due, repaired = true, time.Now()
 				}
@@ -378,6 +386,7 @@ func (t *topEntries) add(entry topEntry, size int) {
 type statTops struct {
 	key       string
 	ascending bool
+	unranked  bool
 	modes     []topEntries
 }
 
@@ -399,7 +408,7 @@ func (b *boardSet) stat(ctx context.Context, id int32) (*statTops, error) {
 	if missing := int(id) + 1 - len(b.stats); missing > 0 {
 		b.stats = append(b.stats, make([]*statTops, missing)...)
 	}
-	b.stats[id] = &statTops{key: key, ascending: Ascending(key), modes: make([]topEntries, len(Modes))}
+	b.stats[id] = &statTops{key: key, ascending: Ascending(key), unranked: unranked(key), modes: make([]topEntries, len(Modes))}
 	return b.stats[id], nil
 }
 
@@ -409,6 +418,9 @@ func (b *boardSet) addRecord(ctx context.Context, id int64, profile bool, mode i
 		stat, err := b.stat(ctx, v.id)
 		if err != nil {
 			// A damaged record, which must not keep the boards from being rebuilt.
+			continue
+		}
+		if stat.unranked {
 			continue
 		}
 		entry := topEntry{score: float64(v.value), id: id, profile: profile}

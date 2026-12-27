@@ -71,14 +71,15 @@ const bigMember = `{"leveling":{"experience":30000},
 	"dungeons":{"dungeon_types":{"catacombs":{"experience":900,"tier_completions":{"7":4,"total":4},
 		"fastest_time_s_plus":{"7":250000,"best":250000}}}},
 	"nether_island_player_data":{"kuudra_completed_tiers":{"infernal":10,"hot":2,"highest_wave_hot":5}},
-	"player_stats":{"kills":{"zombie":50,"pest_mite":7},"deaths":{"zombie":3}},
+	"player_stats":{"kills":{"total":9000,"zombie":9000,"pest_mite":2},"deaths":{"total":9,"void":9}},
+	"bestiary":{"kills":{"zombie_1":20,"zombie_7":30,"pest_mite_1":7,"last_killed_mob":"zombie_7"},"deaths":{"zombie_1":3}},
 	"collection":{"WHEAT":100},
 	"inventory":{}}`
 
 const smallMember = `{"leveling":{"experience":10000},
 	"player_data":{"experience":{"SKILL_FARMING":9000}},
 	"dungeons":{"dungeon_types":{"catacombs":{"experience":100,"fastest_time_s_plus":{"7":200000}}}},
-	"player_stats":{"kills":{"zombie":80}},
+	"bestiary":{"kills":{"zombie_1":80}},
 	"collection":{"WHEAT":50},
 	"inventory":{}}`
 
@@ -105,12 +106,15 @@ func TestLeaderboardsRankEveryStat(t *testing.T) {
 		"dungeons:catacombs:7:fastest_s_plus":    {bob, alice}, // lower time ranks higher
 		"kuudra:infernal":                        {alice},
 		"kuudra:total":                           {alice},
-		"kills:zombie":                           {bob, alice},
-		"deaths:zombie":                          {alice},
+		"bestiary:kills:zombie":                  {bob, alice},
+		"bestiary:kills:total":                   {bob, alice},
+		"bestiary:deaths:zombie":                 {alice},
 		"pests:mite":                             {alice},
 		"collection:WHEAT":                       {alice, bob},
 		"skill:dungeoneering":                    nil,
-		"kills:pest_mite":                        nil,
+		"bestiary:kills:pest_mite":               nil,
+		"bestiary:deaths:void":                   nil,
+		"kills:total":                            nil,
 		"kuudra:highest_wave_hot":                nil,
 		"slayer:vampire":                         nil,
 		"dungeons:catacombs:best:fastest_s_plus": nil,
@@ -159,7 +163,7 @@ func TestLeaderboardsRankEveryStat(t *testing.T) {
 	if len(wheat) != 2 || wheat[0].UUID != alice || !wheat[0].UpdatedAt.Before(wheat[0].SeenAt) {
 		t.Fatalf("hidden collection: %+v", wheat)
 	}
-	if got := rankedUUIDs(board(t, ctx, "kills:zombie", "all")); !equal(got, []string{bob}) {
+	if got := rankedUUIDs(board(t, ctx, "bestiary:kills:zombie", "all")); !equal(got, []string{bob}) {
 		t.Errorf("kills aren't hideable, so alice's are gone with them: %v", got)
 	}
 
@@ -461,7 +465,7 @@ func TestGardenAndBackfill(t *testing.T) {
 	if done, err := backfillStats(ctx); err != nil || done != 1 {
 		t.Fatalf("backfilled %d profiles, err %v", done, err)
 	}
-	if got := board(t, ctx, "kills:zombie", "all"); len(got) != 1 || got[0].Raw != 50 {
+	if got := board(t, ctx, "bestiary:kills:zombie", "all"); len(got) != 1 || got[0].Raw != 50 {
 		t.Fatalf("after backfill: %+v", got)
 	}
 	if done, _ := backfillStats(ctx); done != 0 {
