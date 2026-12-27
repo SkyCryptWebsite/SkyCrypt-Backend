@@ -1,7 +1,6 @@
-// Command storagebench measures how SkyBlock data compresses in the Postgres store and trains its dictionaries.
+// Command storagebench downloads a sample of real responses for the store's tests that need SKYCRYPT_BENCHDATA.
 //
 //	go run ./cmd/storagebench fetch -n 150 tiltedhoney   # download a sample into benchdata/
-//	go run ./cmd/storagebench measure                    # compare storage formats on the sample
 package main
 
 import (
@@ -32,11 +31,6 @@ func main() {
 			usage()
 		}
 		err = fetchSample(ctx, *dir, flags.Args(), *limit)
-	case "measure":
-		flags := flag.NewFlagSet("measure", flag.ExitOnError)
-		dir := flags.String("dir", "benchdata", "where raw responses were saved")
-		_ = flags.Parse(os.Args[2:])
-		err = measure(*dir)
 	default:
 		usage()
 	}
@@ -48,6 +42,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: storagebench fetch [-dir benchdata] [-n 150] <username>... | measure [-dir benchdata]")
+	fmt.Fprintln(os.Stderr, "usage: storagebench fetch [-dir benchdata] [-n 150] <username>...")
 	os.Exit(2)
 }

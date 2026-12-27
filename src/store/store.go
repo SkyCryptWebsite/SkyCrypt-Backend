@@ -63,7 +63,6 @@ func Init(ctx context.Context) error {
 	logStarted(latestVersion())
 
 	go runIngest()
-	go runLegacyImport()
 	go runEviction()
 	go runDictTraining()
 	go runArchive()
