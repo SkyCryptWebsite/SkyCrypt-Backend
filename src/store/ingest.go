@@ -148,7 +148,7 @@ func ingest(ctx context.Context, job string, fetchedAt time.Time) error {
 		return storeIdentity(ctx, uuid, name, fetchedAt)
 	case jobTouch:
 		kindText, profileID, _ := strings.Cut(id, ":")
-		blobKind, err := strconv.Atoi(kindText)
+		blobKind, err := strconv.ParseInt(kindText, 10, 16)
 		if err != nil {
 			return err
 		}
