@@ -62,7 +62,7 @@ func playerStatsResponse(reqCtx context.Context, uuid string, profileId string) 
 		}
 
 		userProfileValue := profile.Members[resolvedUUID]
-		output := stats.GetPlayerStats(&userProfileValue, profile, profile.ProfileID, resolvedUUID)
+		output := stats.GetPlayerStats(&userProfileValue)
 		return marshalBody(models.Stats{Stats: output})
 	})
 	if err != nil {

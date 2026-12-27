@@ -427,11 +427,6 @@ func RoundFloat(value float64, precision int) float64 {
 	return math.Round(value*pow) / pow
 }
 
-func SortInts(slice []int) []int {
-	sort.Ints(slice)
-	return slice
-}
-
 func SortSlice[T any](slice []T, less func(i, j int) bool) {
 	sort.Slice(slice, less)
 }

@@ -6,7 +6,7 @@ import (
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
 
-func GetStats(mowojang *models.MowojangResponse, profiles *models.HypixelProfilesResponse, profile *skycrypttypes.Profile, player *skycrypttypes.Player, userProfile *skycrypttypes.Member, museum *skycrypttypes.Museum, members []*models.MemberStats) (*models.StatsOutput, error) {
+func GetStats(mowojang *models.MowojangResponse, profiles *models.HypixelProfilesResponse, profile *skycrypttypes.Profile, player *skycrypttypes.Player, userProfile *skycrypttypes.Member, museum *skycrypttypes.Museum, members []*models.MemberStats) *models.StatsOutput {
 	// Banking is missing when the profile's bank API is off. GetAPISettings fills it in below, but Go doesn't say
 	// whether that call runs before the other fields of the literal are read, so don't depend on it here.
 	var bank *float64
@@ -33,5 +33,5 @@ func GetStats(mowojang *models.MowojangResponse, profiles *models.HypixelProfile
 		PersonalBank:    userProfile.Profile.BankAccount,
 		FairySouls:      GetFairySouls(userProfile, profile.GameMode),
 		APISettings:     GetAPISettings(userProfile, profile, museum),
-	}, nil
+	}
 }

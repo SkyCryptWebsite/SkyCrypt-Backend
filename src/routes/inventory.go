@@ -51,7 +51,7 @@ func inventoryResponse(reqCtx context.Context, uuid string, profileId string, en
 	}
 
 	body, err := sharedResponse(reqCtx, cacheKey, cacheKey, 5*60, func(ctx context.Context) ([]byte, error) {
-		return buildInventory(ctx, uuid, profileId, enabledPacks, cacheKey)
+		return buildInventory(ctx, uuid, profileId, enabledPacks)
 	})
 	if err != nil {
 		return nil, buildFailure(err)
@@ -61,7 +61,7 @@ func inventoryResponse(reqCtx context.Context, uuid string, profileId string, en
 	return jsonBody(reqCtx, cacheKey, body), nil
 }
 
-func buildInventory(ctx context.Context, uuid string, profileId string, enabledPacks []string, cacheKey responseCacheHandle) ([]byte, error) {
+func buildInventory(ctx context.Context, uuid string, profileId string, enabledPacks []string) ([]byte, error) {
 	// The route takes a UUID, so the loader gets it as is rather than through a Mojang lookup.
 	data, err := loadProfileData(ctx, &models.MowojangResponse{UUID: uuid}, profileId, profileParts{museum: true})
 	if err != nil {

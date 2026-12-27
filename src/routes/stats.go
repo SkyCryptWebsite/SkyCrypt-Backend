@@ -126,5 +126,5 @@ func computeStatsContext(ctx context.Context, mowojang *models.MowojangResponse,
 		return nil, fmt.Errorf("failed to format members: %v", err)
 	}
 
-	return stats.GetStats(data.Mowojang, data.Profiles, data.Profile, data.Player, data.Member(), data.Museum(), members)
+	return stats.GetStats(data.Mowojang, data.Profiles, data.Profile, data.Player, data.Member(), data.Museum(), members), nil
 }

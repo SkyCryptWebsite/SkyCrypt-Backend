@@ -13,12 +13,7 @@ import (
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
 
-func GetPlayerStats(
-	userProfile *skycrypttypes.Member,
-	profile *skycrypttypes.Profile,
-	profileId string,
-	memberUUID string,
-) []models.PlayerStat {
+func GetPlayerStats(userProfile *skycrypttypes.Member) []models.PlayerStat {
 	stats := make(map[string]models.StatsInfo, len(constants.PLAYER_STATS))
 
 	for statName, statInfo := range constants.PLAYER_STATS {
