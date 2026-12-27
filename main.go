@@ -74,7 +74,6 @@ func newAppConfig() fiber.Config {
 		DisableDefaultContentType: false,
 		BodyLimit:                 bodyLimit(),
 		ReadBufferSize:            32 << 10, // Caps request header size; the frontend forwards browser cookies, so match Cloudflare's 32KB
-		WriteBufferSize:           4096,
 		ReadTimeout:               15 * time.Second,
 		WriteTimeout:              30 * time.Second,
 		IdleTimeout:               120 * time.Second,
