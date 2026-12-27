@@ -29,9 +29,13 @@ type profileParts struct {
 	name bool
 }
 
-// Member returns a copy of the requested player's member data, so callers may fill in defaults on it.
+// Member returns a copy of the requested player's member data. Hypixel leaves out the "profile" object of some
+// players; they get an empty one.
 func (d *profileData) Member() *skycrypttypes.Member {
 	member := d.Profile.Members[d.Mowojang.UUID]
+	if member.Profile == nil {
+		member.Profile = &skycrypttypes.ProfileData{}
+	}
 	return &member
 }
 

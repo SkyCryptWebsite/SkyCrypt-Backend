@@ -7,10 +7,6 @@ import (
 )
 
 func GetStats(mowojang *models.MowojangResponse, profiles *models.HypixelProfilesResponse, profile *skycrypttypes.Profile, player *skycrypttypes.Player, userProfile *skycrypttypes.Member, museum *skycrypttypes.Museum, members []*models.MemberStats) (*models.StatsOutput, error) {
-	if userProfile.Profile == nil {
-		userProfile.Profile = &skycrypttypes.ProfileData{}
-	}
-
 	// Banking is missing when the profile's bank API is off. GetAPISettings fills it in below, but Go doesn't say
 	// whether that call runs before the other fields of the literal are read, so don't depend on it here.
 	var bank *float64

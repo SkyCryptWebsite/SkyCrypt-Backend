@@ -24,10 +24,6 @@ func GetCombined(
 	members []*models.MemberStats,
 	enabledPacks []string,
 ) (*models.CombinedOutput, error) {
-	if userProfile.Profile == nil {
-		return nil, fmt.Errorf("user profile is nil")
-	}
-
 	member := profile.Members[mowojang.UUID]
 	if member.Inventory == nil {
 		member.Inventory = &skycrypttypes.Inventory{}

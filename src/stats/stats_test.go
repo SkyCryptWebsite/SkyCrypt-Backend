@@ -12,7 +12,7 @@ import (
 func TestGetStatsWithoutBanking(t *testing.T) {
 	profile := &skycrypttypes.Profile{ProfileID: "profile"}
 	out, err := GetStats(&models.MowojangResponse{UUID: "uuid", Name: "name"}, &models.HypixelProfilesResponse{}, profile,
-		&skycrypttypes.Player{}, &skycrypttypes.Member{}, nil, nil)
+		&skycrypttypes.Player{}, &skycrypttypes.Member{Profile: &skycrypttypes.ProfileData{}}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestGetStatsWithoutBanking(t *testing.T) {
 	balance := 12.5
 	profile = &skycrypttypes.Profile{ProfileID: "profile", Banking: &skycrypttypes.Banking{Balance: &balance}}
 	out, err = GetStats(&models.MowojangResponse{UUID: "uuid", Name: "name"}, &models.HypixelProfilesResponse{}, profile,
-		&skycrypttypes.Player{}, &skycrypttypes.Member{}, nil, nil)
+		&skycrypttypes.Player{}, &skycrypttypes.Member{Profile: &skycrypttypes.ProfileData{}}, nil, nil)
 	if err != nil || out.Bank == nil || *out.Bank != balance || !out.APISettings["banking"] {
 		t.Fatalf("bank = %v, err = %v, want %v", out.Bank, err, balance)
 	}
