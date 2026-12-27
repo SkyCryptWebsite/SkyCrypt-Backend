@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	mr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer"
 	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
@@ -99,13 +98,13 @@ func isVanillaSkullItemID(id string) bool {
 	}
 }
 
-func cachedTextureForInputDetailed(input ItemTextureInput, textureCtx TextureApplyContext) (AppliedItemTexture, bool, string) {
+func cachedTextureForInput(input ItemTextureInput, textureCtx TextureApplyContext) (AppliedItemTexture, bool) {
 	skyblockID := strings.TrimSpace(input.SkyBlockID)
 	hasItemModel := normalizeMinecraftItemID(input.ItemModel) != ""
 	hasSkullIdentity := skullIdentityFromInput(input) != ""
 	if !hasItemModel || hasSkullIdentity {
 		if texture, ok := cachedStableSkyBlockTexture(skyblockID, textureCtx); ok && !isGenericPackedSkullTexture(input, texture) {
-			return texture, true, "stable_skyblock_cache"
+			return texture, true
 		}
 	}
 
@@ -114,15 +113,15 @@ func cachedTextureForInputDetailed(input ItemTextureInput, textureCtx TextureApp
 			continue
 		}
 		if texture, ok := cachedTextureForStableKey(stableKey, textureCtx.PackSignature, textureCtx.EnabledPackIDs, textureCtx.EnabledPackSet); ok && !isGenericPackedSkullTexture(input, texture) {
-			return texture, true, "stable_key_cache"
+			return texture, true
 		}
 	}
 	if skyblockID != "" && !hasSkullIdentity && !hasItemModel {
 		if texture, ok := cachedItemTexture(skyblockID, textureCtx); ok && !isGenericPackedSkullTexture(input, texture) {
-			return texture, true, "legacy_skyblock_cache"
+			return texture, true
 		}
 	}
-	return AppliedItemTexture{}, false, ""
+	return AppliedItemTexture{}, false
 }
 
 func cachedStableSkyBlockTexture(skyblockID string, textureCtx TextureApplyContext) (AppliedItemTexture, bool) {
@@ -537,26 +536,6 @@ func isResourcePackFilenameByte(value byte) bool {
 	return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '/' || value == '_' || value == '-' || value == '.'
 }
 
-func textureDebugTraceEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("ITEM_PROCESSING_DEBUG")), "trace")
-}
-
-func recordTextureDecision(input ItemTextureInput, texture AppliedItemTexture, reason string, duration time.Duration) {
-	if !textureDebugTraceEnabled() {
-		return
-	}
-	fmt.Printf(
-		"[TEXTURE_DEBUG] reason=%s skyblock_id=%q minecraft_id=%q item_model=%q texture_pack=%q duration=%s texture=%q\n",
-		reason,
-		strings.TrimSpace(input.SkyBlockID),
-		normalizeMinecraftItemID(input.ID),
-		normalizeMinecraftItemID(input.ItemModel),
-		texture.TexturePack,
-		duration,
-		texture.Texture,
-	)
-}
-
 func skullOwnerIDFromTag(tag any) string {
 	if tag == nil {
 		return ""
@@ -592,18 +571,11 @@ func skullTextureHashFromTag(tag any) string {
 }
 
 func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) AppliedItemTexture {
-	timeNow := time.Now()
 	stats := textureCtx.Stats
-	stats.Total++
 
-	finish := func(reason string, texture AppliedItemTexture) AppliedItemTexture {
-		recordTextureDecision(input, texture, reason, time.Since(timeNow))
-		return texture
-	}
-
-	if cachedTexture, ok, reason := cachedTextureForInputDetailed(input, textureCtx); ok {
+	if cachedTexture, ok := cachedTextureForInput(input, textureCtx); ok {
 		stats.CacheHits++
-		return finish("cache_hit:"+reason, cachedTexture)
+		return cachedTexture
 	}
 	stats.CacheMisses++
 
@@ -618,24 +590,24 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 	if canRuntimeRender && renderInMaster() {
 		// A prefork child never builds a renderer: the master renders queued items, and the result is read here
 		// once it is ready. Until then the item gets its fallback texture, cached only briefly.
-		if texture, reason, ok := queuedRuntimeRender(input, textureCtx); ok {
+		if texture, ok := queuedRuntimeRender(input, textureCtx); ok {
 			noteRenderedTexture(texture)
-			return finish(reason, texture)
+			return texture
 		}
 	} else if canRuntimeRender {
 		renderer := currentCustomResourceRenderer()
 		if renderer == nil {
 			stats.RuntimeRenderSkipped++
-		} else if texture, reason, ok := runtimeRenderTexture(renderer, input, textureCtx, stats); ok {
+		} else if texture, ok := runtimeRenderTexture(renderer, input, textureCtx, stats); ok {
 			noteRenderedTexture(texture)
-			return finish(reason, texture)
+			return texture
 		}
 	} else {
 		stats.RuntimeRenderSkipped++
 	}
 
 	if skullFallback.Texture != "" {
-		return finish("skull_head_fallback", skullFallback)
+		return skullFallback
 	}
 
 	if input.NumericID >= 298 && input.NumericID <= 301 {
@@ -652,7 +624,7 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 		if armorColor == "" {
 			armorColor = "A06540"
 		}
-		return finish("leather_fallback", AppliedItemTexture{Texture: fmt.Sprintf("%s/api/leather/%s/%s", utility.GetDomain(), armorType, armorColor)})
+		return AppliedItemTexture{Texture: fmt.Sprintf("%s/api/leather/%s/%s", utility.GetDomain(), armorType, armorColor)}
 	}
 
 	if input.NumericID > 0 && shouldUseLegacyNumericFallback(id) {
@@ -663,38 +635,34 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 		if textureID != "" && "minecraft:"+textureID != id {
 			input.ID = "minecraft:" + textureID
 			input.NumericID = 0
-			texture := ApplyTextureInput(input, textureCtx)
-			return finish("numeric_fallback", texture)
+			return ApplyTextureInput(input, textureCtx)
 		}
 	}
 
 	if vanillaTexture := vanillaTextureURL(id); vanillaTexture.Texture != "" {
-		return finish("vanilla_texture_fallback", vanillaTexture)
+		return vanillaTexture
 	}
 	if vanillaTexture := vanillaSpecialHeadTextureURL(id); vanillaTexture.Texture != "" {
-		return finish("vanilla_special_head_fallback", vanillaTexture)
+		return vanillaTexture
 	}
 	if vanillaTexture := vanillaModelTextureURL(id); vanillaTexture.Texture != "" {
-		return finish("vanilla_model_fallback", vanillaTexture)
+		return vanillaTexture
 	}
 
 	fmt.Printf("[CUSTOM_RESOURCES] No texture found for item id=%q skyblock_id=%q item_id=%d damage=%d\n", id, input.SkyBlockID, input.NumericID, input.Damage)
-	return finish("barrier_fallback", AppliedItemTexture{Texture: barrierTextureURL()})
+	return AppliedItemTexture{Texture: barrierTextureURL()}
 }
 
 func ApplyTexture(item any, enabledPacksParam ...[]string) AppliedItemTexture {
-	timeNow := time.Now()
 	textureCtx := NewTextureApplyContext(enabledPacksParam...)
 	if itemMap, ok := item.(map[string]any); ok {
 		input := itemTextureInputFromMap(itemMap)
 		if skullIdentityFromInput(input) == "" {
 			if cachedTexture, ok := cachedTextureFromRawMap(itemMap, textureCtx); ok {
-				recordTextureDecision(input, cachedTexture, "cache_hit:raw_map_cache", time.Since(timeNow))
 				return cachedTexture
 			}
 		}
-		if cachedTexture, ok, reason := cachedTextureForInputDetailed(input, textureCtx); ok {
-			recordTextureDecision(input, cachedTexture, "cache_hit:"+reason, time.Since(timeNow))
+		if cachedTexture, ok := cachedTextureForInput(input, textureCtx); ok {
 			return cachedTexture
 		}
 		return ApplyTextureInput(input, textureCtx)
@@ -709,7 +677,7 @@ func ApplyTexture(item any, enabledPacksParam ...[]string) AppliedItemTexture {
 
 // runtimeRenderTexture renders input with the stack it should use, and retries a failed render as the plain vanilla
 // item. ok is false when neither gave a usable texture.
-func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, textureCtx TextureApplyContext, stats *TextureApplyStats) (AppliedItemTexture, string, bool) {
+func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, textureCtx TextureApplyContext, stats *TextureApplyStats) (AppliedItemTexture, bool) {
 	id := normalizeMinecraftItemID(input.ID)
 	if id == "" && input.ItemModel != "" {
 		id = normalizeMinecraftItemID(input.ItemModel)
@@ -732,7 +700,7 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 				TexturePack: customTexture.TexturePackID,
 			}
 			if !isGenericPackedSkullTexture(input, outputTexture) {
-				return outputTexture, "runtime_render_hit", true
+				return outputTexture, true
 			}
 		}
 
@@ -750,7 +718,7 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 						TexturePack: customTexture.TexturePackID,
 					}
 					if !isGenericPackedSkullTexture(input, outputTexture) {
-						return outputTexture, "runtime_vanilla_render_hit", true
+						return outputTexture, true
 					}
 				}
 			}
@@ -760,5 +728,5 @@ func runtimeRenderTexture(renderer *mr.Renderer, input ItemTextureInput, texture
 	if renderErr != nil && len(renderPackIDs) > 0 {
 		fmt.Printf("[CUSTOM_RESOURCES] RenderItemNBT failed id=%q skyblock_id=%q error=%v\n", id, input.SkyBlockID, renderErr)
 	}
-	return AppliedItemTexture{}, "", false
+	return AppliedItemTexture{}, false
 }

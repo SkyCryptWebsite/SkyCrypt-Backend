@@ -103,7 +103,7 @@ func TestSkyBlockCacheDoesNotReuseDifferentItemsGenericModelTexture(t *testing.T
 	})
 
 	context := NewTextureApplyContext([]string{"HYPIXEL_PLUS", "FSR"})
-	_, ok, _ := cachedTextureForInputDetailed(ItemTextureInput{
+	_, ok := cachedTextureForInput(ItemTextureInput{
 		ID:         "minecraft:iron_sword",
 		ItemModel:  "minecraft:iron_sword",
 		SkyBlockID: "HYPERION",

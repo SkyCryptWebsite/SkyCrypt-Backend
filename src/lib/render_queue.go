@@ -51,7 +51,6 @@ type renderJob struct {
 
 type renderResult struct {
 	Texture AppliedItemTexture `json:"texture"`
-	Reason  string             `json:"reason"`
 	OK      bool               `json:"ok"`
 }
 
@@ -68,14 +67,14 @@ func renderJobKey(payload []byte) string {
 }
 
 // queuedRuntimeRender returns the master's render of input once it is done, and queues it otherwise.
-func queuedRuntimeRender(input ItemTextureInput, textureCtx TextureApplyContext) (AppliedItemTexture, string, bool) {
+func queuedRuntimeRender(input ItemTextureInput, textureCtx TextureApplyContext) (AppliedItemTexture, bool) {
 	client, err := db.Redis()
 	if err != nil {
-		return AppliedItemTexture{}, "", false
+		return AppliedItemTexture{}, false
 	}
 	payload, err := json.Marshal(renderJob{Input: input, EnabledPackIDs: textureCtx.EnabledPackIDs})
 	if err != nil {
-		return AppliedItemTexture{}, "", false
+		return AppliedItemTexture{}, false
 	}
 	key := renderJobKey(payload)
 
@@ -84,7 +83,7 @@ func queuedRuntimeRender(input ItemTextureInput, textureCtx TextureApplyContext)
 	if raw, err := client.Get(ctx, renderResultPrefix+key).Bytes(); err == nil {
 		var result renderResult
 		if json.Unmarshal(raw, &result) == nil && (!result.OK || renderedFileExists(result.Texture)) {
-			return result.Texture, result.Reason, result.OK
+			return result.Texture, result.OK
 		}
 		// The master skips a job that has a result.
 		_ = client.Del(ctx, renderResultPrefix+key).Err()
@@ -92,14 +91,14 @@ func queuedRuntimeRender(input ItemTextureInput, textureCtx TextureApplyContext)
 
 	// Queue it once, whatever the number of requests that miss it meanwhile.
 	if queued, err := client.SetNX(ctx, renderPendingPrefix+key, 1, renderPendingTTL).Result(); err != nil || !queued {
-		return AppliedItemTexture{}, "", false
+		return AppliedItemTexture{}, false
 	}
 	if length, err := client.LLen(ctx, renderQueueKey).Result(); err == nil && length >= renderQueueLimit {
 		_ = client.Del(ctx, renderPendingPrefix+key).Err()
-		return AppliedItemTexture{}, "", false
+		return AppliedItemTexture{}, false
 	}
 	_ = client.RPush(ctx, renderQueueKey, payload).Err()
-	return AppliedItemTexture{}, "", false
+	return AppliedItemTexture{}, false
 }
 
 // renderedFileExists reports whether a result's file is still there: a pre-render after a pack update deletes renders,
@@ -165,8 +164,8 @@ func renderQueuedJob(client *redis.Client, payload []byte) {
 		return
 	}
 
-	texture, reason, ok := runtimeRenderTexture(renderer, job.Input, NewTextureApplyContext(job.EnabledPackIDs), nil)
-	result, err := json.Marshal(renderResult{Texture: texture, Reason: reason, OK: ok})
+	texture, ok := runtimeRenderTexture(renderer, job.Input, NewTextureApplyContext(job.EnabledPackIDs), nil)
+	result, err := json.Marshal(renderResult{Texture: texture, OK: ok})
 	if err != nil {
 		return
 	}

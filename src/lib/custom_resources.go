@@ -98,7 +98,6 @@ type TextureApplyContext struct {
 }
 
 type TextureApplyStats struct {
-	Total                int
 	CacheHits            int
 	CacheMisses          int
 	RenderAttempts       int

@@ -207,8 +207,8 @@ func TestProcessItemsNestedSkullReusesTextureContext(t *testing.T) {
 	if got, want := processed[0].ContainsItems[0].Texture, testDomain()+"/api/head/nested-skull-hash"; got != want {
 		t.Fatalf("nested skull texture = %q, want %q", got, want)
 	}
-	if textureCtx.Stats.Total != 1 {
-		t.Fatalf("texture applications = %d, want 1 for only the nested skull", textureCtx.Stats.Total)
+	if applied := textureCtx.Stats.CacheHits + textureCtx.Stats.CacheMisses; applied != 1 {
+		t.Fatalf("texture applications = %d, want 1 for only the nested skull", applied)
 	}
 	if textureCtx.Stats.RenderAttempts != 0 {
 		t.Fatalf("nested profile processing attempted %d runtime renders", textureCtx.Stats.RenderAttempts)
