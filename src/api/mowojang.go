@@ -45,7 +45,7 @@ var (
 const defaultMowojangTimeout = 1500 * time.Millisecond
 
 // mowojangTimeout is SKYCRYPT_MOWOJANG_TIMEOUT (such as "800ms"), or the default. It is read on first use rather
-// than at package init, which runs before main loads .env.
+// than at package init, which can run before utility loads .env.
 var mowojangTimeout = sync.OnceValue(func() time.Duration {
 	if value := strings.TrimSpace(os.Getenv("SKYCRYPT_MOWOJANG_TIMEOUT")); value != "" {
 		if timeout, err := time.ParseDuration(value); err == nil && timeout > 0 {

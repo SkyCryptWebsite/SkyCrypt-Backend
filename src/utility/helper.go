@@ -51,7 +51,10 @@ var verboseLogging bool
 var armorHexColorsEnabled bool
 
 func init() {
-	_ = godotenv.Load()
+	// The error can quote the file, so it isn't printed.
+	if godotenv.Load() != nil {
+		fmt.Println("[SKYCRYPT] No readable .env file, relying on environment variables")
+	}
 	domain = os.Getenv("DOMAIN")
 	if domain == "" {
 		if os.Getenv("DEV") == "true" {

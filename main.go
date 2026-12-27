@@ -21,24 +21,18 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/cors"
 	"github.com/gofiber/fiber/v3/middleware/recover"
-	"github.com/joho/godotenv"
 	"github.com/valyala/fasthttp"
 	"go.uber.org/zap"
 )
 
 func main() {
-	err := godotenv.Load()
-	if err != nil {
-		fmt.Println("[SKYCRYPT] No .env file found, relying on environment variables")
-	}
 	// Before anything else logs, and deferred first so it also sends what a failed setup logged.
 	telemetry.Init()
 	defer telemetry.Shutdown()
 
 	configureMemoryLimit()
 
-	err = src.SetupApplication()
-	if err != nil {
+	if err := src.SetupApplication(); err != nil {
 		telemetry.Logger().Error("Application setup failed", zap.Error(err))
 		panic(err)
 	}
