@@ -23,7 +23,6 @@ func (i *NEUBestiaryRawIslandData) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	// If HasSubcategories, find all subcategories
 	if i.HasSubcategories {
 		var raw map[string]json.RawMessage
 		if err := json.Unmarshal(data, &raw); err != nil {
@@ -31,7 +30,6 @@ func (i *NEUBestiaryRawIslandData) UnmarshalJSON(data []byte) error {
 		}
 		i.SubcategoryIslands = make(map[string]NEUBestiaryRawIslandData)
 		for k, v := range raw {
-			// skip known fields
 			if k == "name" || k == "icon" || k == "mobs" || k == "hasSubcategories" {
 				continue
 			}

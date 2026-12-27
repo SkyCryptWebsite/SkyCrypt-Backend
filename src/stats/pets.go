@@ -270,7 +270,7 @@ func getProfilePets(userProfile *skycrypttypes.Member, pets *[]skycrypttypes.Pet
 
 		outputPet.Lore = []string{}
 		for _, line := range NEUItem.Lore {
-			// ? NOTE: This is a work around for a Montezuma pet, needed otherwise the description will be incorrect
+			// NEU's lore has fixed soul counts; fill in the profile's own.
 			if outputPet.Type == "FRACTURED_MONTEZUMA_SOUL" {
 				soulPieces := len(userProfile.Rift.DeadCats.FoundCats)
 				if line == "§7Found: §96/9 Soul Pieces" {
@@ -340,7 +340,6 @@ func getProfilePets(userProfile *skycrypttypes.Member, pets *[]skycrypttypes.Pet
 			fmt.Sprintf("§7Candy Used: §e%d §6/ §e10", outputPet.CandyUsed),
 		)
 
-		// TODO: Gotta improve this one day, its kinda ugly
 		networthResult := petCtx.networthService.NewSkyBlockPetCalculator(&pricedPet, petCtx.prices, petCtx.networthOptions)
 		petCtx.networthService.CalculatePet(networthResult)
 		price := networthResult.Price + networthResult.BasePrice

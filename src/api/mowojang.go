@@ -154,7 +154,6 @@ func fetchUUID(ctx context.Context, username string, shouldThrowError bool) (str
 
 	body, ok := getMowojang(ctx, username)
 	if !ok {
-		// Fallback to official Mojang API
 		return getUUIDFromMojangContext(ctx, username, shouldThrowError)
 	}
 
@@ -512,7 +511,6 @@ func resolvePlayerByUUIDFreshContext(ctx context.Context, uuid string) (*models.
 
 	body, ok := getMowojang(ctx, uuid)
 	if !ok {
-		// Fallback to official Mojang API
 		return resolvePlayerFromMojangContext(ctx, uuid)
 	}
 

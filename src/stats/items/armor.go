@@ -26,7 +26,6 @@ func getModifier(item models.ProcessedItem) string {
 }
 
 func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
-	// If all armor pieces have no ID, return empty result
 	if utility.Every(armor, isInvalidItem) {
 		return models.ArmorResult{
 			Armor: []models.StrippedItem{},
@@ -34,7 +33,6 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 		}
 	}
 
-	// One armor piece
 	if len(armor) == 1 {
 		var armorPiece *models.ProcessedItem
 		for i := range armor {
@@ -61,7 +59,6 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 		return result
 	}
 
-	// Full armor set (4 pieces)
 	allHaveID := !utility.Every(armor, isInvalidItem)
 	if allHaveID && len(armor) == 4 {
 		var outputName string
@@ -80,7 +77,7 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 
 			name = strings.TrimSpace(name)
 
-			// Removing modifier (probably should use constants for this, but better than nothing)
+			// Drop the reforge, assumed to be the first word of the name.
 			if getModifier(armor[i]) != "" {
 				parts := strings.Split(name, " ")
 				if len(parts) > 1 {

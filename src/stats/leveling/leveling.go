@@ -96,10 +96,8 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		}
 	}
 
-	// Whether the skill has infinite leveling
 	isInfiniteLevelable := slices.Contains(constants.INFINITE, extra.Type)
 
-	// adds support for infinite leveling
 	if isInfiniteLevelable {
 		maxExperience := utility.GetLastValue(xpTable)
 		uncappedLevel += xpRemaining / maxExperience
@@ -121,7 +119,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		level = min(levelCap, uncappedLevel)
 	}
 
-	// the amount of xp needed to reach the next level
 	xpForNext := math.MaxInt32
 	if level < maxLevel {
 		if nextXp, exists := xpTable[level+1]; exists {
@@ -133,7 +130,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		xpForNext = utility.GetLastValue(xpTable)
 	}
 
-	// the fraction of the way toward the next level
 	progress := 0.0
 	if level < maxLevel || isInfiniteLevelable {
 		if xpForNext > 0 {
@@ -141,7 +137,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		}
 	}
 
-	// a floating point value representing the current level
 	levelWithProgress := float64(uncappedLevel) + progress
 	if !isInfiniteLevelable {
 		levelWithProgress = math.Min(levelWithProgress, float64(levelCap))
@@ -153,7 +148,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		unlockableLevelWithProgress = math.Min(float64(uncappedLevel)+progress, float64(maxLevel))
 	}
 
-	// whether the skill is maxed or not
 	maxed := level >= maxLevel
 	if extra.Type == "skyblock_level" {
 		maxed = false

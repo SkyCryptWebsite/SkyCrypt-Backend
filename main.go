@@ -40,7 +40,6 @@ func main() {
 	configureMemoryLimit(preforkEnabled())
 
 	if utility.IsForensicsEnabled() {
-		// ========== FORENSIC LOGGING INIT (MUST BE FIRST) ==========
 		forensics.InitLogger()
 		defer forensics.Sync()
 
@@ -60,7 +59,6 @@ func main() {
 		go forensics.GlobalCPAnalyzer.StartPeriodicReport()
 		go forensics.GlobalNPlus1Detector.CleanupOldPatterns()
 		go forensics.LogCacheStatsPeriodically(nil)
-		// ========== END FORENSIC LOGGING INIT ==========
 	}
 
 	err = src.SetupApplication(preforkEnabled())
@@ -86,7 +84,7 @@ func main() {
 		app.Use(telemetry.RequestMiddleware(!utility.IsForensicsEnabled()))
 	}
 
-	// ========== FORENSIC REQUEST TRACING (MUST BE BEFORE RECOVER) ==========
+	// Before recover, so a recovered panic is still traced.
 	if utility.IsForensicsEnabled() {
 		app.Use(forensics.RequestTracingMiddleware())
 	}

@@ -222,8 +222,7 @@ func generateGemLore(gemType, tier, rarity string) string {
 					statValue = values[rarityIndex]
 				}
 
-				// Fallback since skyblock devs didn't code all gemstone stats for divine rarity yet
-				// ...they didn't expect people to own divine tier items other than divan's drill
+				// Hypixel has no divine value for every gemstone stat; those use mythic.
 				if strings.ToUpper(rarity) == "DIVINE" && statValue == nil {
 					mythicIndex := utility.RarityNameToInt("MYTHIC")
 					if mythicIndex < len(values) {

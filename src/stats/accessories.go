@@ -102,7 +102,6 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 		}
 	}
 
-	// Process duplicates
 	for _, accessory := range activeAccessories {
 		id := accessory.Id
 		rarity := accessory.Rarity
@@ -155,7 +154,6 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 				}
 			}
 
-			// Check if all duplicates are inactive
 			allInactive := true
 			for _, dup := range duplicates {
 				if !dup.IsInactive {
@@ -165,12 +163,10 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 			}
 
 			if allInactive {
-				// Find and reactivate the current accessory
 				for _, i := range group {
 					if acc := accessories[i]; acc.Id == id && acc.Rarity == rarity {
 						accessories[i].IsInactive = false
 
-						// Remove the inactive lore line
 						for j := len(accessories[i].Lore) - 1; j >= 0; j-- {
 							if strings.HasPrefix(accessories[i].Lore[j], "§7Inactive:") {
 								accessories[i].Lore = append(accessories[i].Lore[:j], accessories[i].Lore[j+1:]...)
@@ -187,7 +183,6 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 		}
 	}
 
-	// Process upgrade accessories
 	for _, accessory := range accessories {
 		id := accessory.Id
 		upgradeList := constants.GetUpgradeList(id)

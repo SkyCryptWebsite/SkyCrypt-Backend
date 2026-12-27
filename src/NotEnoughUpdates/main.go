@@ -44,13 +44,11 @@ func UpdateNEURepository() error {
 		return nil // Prefork children should not update the repository
 	}
 
-	// Get current HEAD commit hash before update
 	beforeCmd := exec.Command("git", "rev-parse", "--short", "HEAD")
 	beforeCmd.Dir = "NotEnoughUpdates-REPO"
 	beforeHashBytes, _ := beforeCmd.Output()
 	beforeHash := strings.TrimSpace(string(beforeHashBytes))
 
-	// Fetch latest changes from remote
 	fetchCmd := exec.Command("git", "fetch", "--depth", "1", "origin", "master")
 	fetchCmd.Dir = "NotEnoughUpdates-REPO"
 	output, err := fetchCmd.CombinedOutput()
@@ -79,7 +77,6 @@ func UpdateNEURepository() error {
 		return nil
 	}
 
-	// Get current HEAD commit hash after update
 	afterCmd := exec.Command("git", "rev-parse", "--short", "HEAD")
 	afterCmd.Dir = "NotEnoughUpdates-REPO"
 	afterHashBytes, err := afterCmd.Output()

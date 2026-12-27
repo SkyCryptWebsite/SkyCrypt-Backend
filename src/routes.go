@@ -151,7 +151,6 @@ func SetupRoutes(app *fiber.App) {
 		Level: compress.LevelBestSpeed,
 	}))
 
-	// Assets folder
 	// Without MaxAge Fiber sends no Cache-Control, and every icon on a page went back to the origin. Rendered files
 	// are content-hashed or named after what they show, and are written atomically.
 	app.Get("/assets*", static.New("assets", static.Config{MaxAge: 24 * 60 * 60}))
@@ -176,7 +175,6 @@ func SetupRoutes(app *fiber.App) {
 		app.Post(hypixelsync.ReceivePath(), hypixelsync.Handler())
 	}
 
-	// Forensic dashboard (live in-memory report)
 	if utility.IsForensicsEnabled() {
 		api.Get("/forensics", forensics.DashboardHandler())
 		api.Get("/forensics/dashboard", forensics.DashboardHTMLHandler())

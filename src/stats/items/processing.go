@@ -115,14 +115,12 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			processedItem.Shiny = len(item.Tag.ExtraAttributes.Enchantments) > 0
 		}
 
-		// Hex color
 		leather := item.ID != nil && *item.ID >= 298 && *item.ID <= 301
 		color := armorColor(item.Tag.Display.Color, leather, item.Tag.ExtraAttributes.DyeItem, item.Tag.ExtraAttributes.Id, utility.IsArmorHexColorsEnabled())
 		if color != "" && !slices.Contains(constants.BLACKLISTED_HEX_ARMOR_PIECES, item.Tag.ExtraAttributes.Id) {
 			processedItem.Lore = append(processedItem.Lore, "", "§7Color: "+color)
 		}
 
-		// Timestamps
 		if item.Tag.ExtraAttributes.Timestamp != nil {
 			var timestampStr string
 			switch timestamp := item.Tag.ExtraAttributes.Timestamp.(type) {
@@ -146,7 +144,6 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			}
 		}
 
-		// Gemstones
 		if item.Tag.ExtraAttributes.Gems != nil {
 			gems := ParseItemGems(item.Tag.ExtraAttributes.Gems, itemType.Rarity)
 			if len(gems) > 0 {
@@ -157,7 +154,6 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			}
 		}
 
-		// Levelable enchantments
 		if item.Tag.ExtraAttributes.HecatombSRuns != 0 {
 			AddLevelableEnchantmentsToLore(item.Tag.ExtraAttributes.HecatombSRuns, constants.ENCHANTMENT_LADDERS["hecatomb_s_runs"], &processedItem.Lore)
 		}

@@ -68,8 +68,6 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// ========== ITEM RENDERING (Potions & Armor) ==========
-
 // ErrTextureNotFound means the request names nothing we can render; routes answer it with a 404.
 var ErrTextureNotFound = errors.New("texture not found")
 
@@ -383,8 +381,6 @@ func renderColoredItem(hexColor string, baseImage, overlayImage image.Image) ([]
 	return imageToPNGBuffer(canvas)
 }
 
-// ========== 3D HEAD RENDERING ==========
-
 const (
 	SKEW_A       = 26.0 / 45.0
 	SKEW_B       = SKEW_A * 2.0
@@ -585,8 +581,6 @@ func To3DHead(img image.Image) *image.RGBA {
 	return out
 }
 
-// ========== SHARED UTILITY FUNCTIONS ==========
-
 var imageCache sync.Map
 var imageCacheEntries atomic.Int64
 
@@ -680,7 +674,6 @@ func destinationInBlend(canvas *image.RGBA, src image.Image) {
 				canvasColor := canvas.RGBAAt(x, y)
 				srcColor := color.RGBAModel.Convert(src.At(x, y)).(color.RGBA)
 
-				// Destination-in: keep canvas color but use source alpha
 				canvas.Set(x, y, color.RGBA{
 					canvasColor.R,
 					canvasColor.G,
@@ -688,12 +681,12 @@ func destinationInBlend(canvas *image.RGBA, src image.Image) {
 					srcColor.A, // Use source alpha as mask
 				})
 			} else {
-				// Outside source bounds, make transparent
 				canvas.Set(x, y, color.RGBA{0, 0, 0, 0})
 			}
 		}
 	}
 }
+
 func imageToPNGBuffer(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
@@ -701,8 +694,6 @@ func imageToPNGBuffer(img image.Image) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
-
-// ========== 3D HEAD RENDERING HELPER FUNCTIONS ==========
 
 func cropSection(img image.Image, x, y uint32) image.Image {
 	bounds := img.Bounds()

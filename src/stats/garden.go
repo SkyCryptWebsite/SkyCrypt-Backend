@@ -140,7 +140,6 @@ func getPlotLayout(gardenData *skycrypttypes.Garden) models.PlotLayout {
 	}
 
 	for index, plot := range PLOT_LAYOUT {
-		// BARN SKIN
 		if index == barnSlot {
 			item := notenoughupdates.Constants().Garden.BarnSkins[gardenData.SelectedBarnSkin]
 			if item == nil {

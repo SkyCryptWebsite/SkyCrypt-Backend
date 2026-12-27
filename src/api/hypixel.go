@@ -288,7 +288,6 @@ func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*
 		return &skycrypttypes.Profile{}, err
 	}
 
-	// If no profileId provided, return the first profile or selected profile
 	if len(profileId) == 0 || (len(profileId) == 1 && profileId[0] == "") {
 		if len(profiles.Profiles) == 0 {
 			return &skycrypttypes.Profile{}, fmt.Errorf("%w: no profiles found for UUID %s", ErrProfileNotFound, uuid)
@@ -306,7 +305,6 @@ func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*
 		return &first, nil
 	}
 
-	// If profileId is provided, search for it
 	targetProfileId := profileId[0]
 	for _, profile := range profiles.Profiles {
 		if strings.EqualFold(profile.ProfileID, targetProfileId) || strings.EqualFold(profile.CuteName, targetProfileId) {

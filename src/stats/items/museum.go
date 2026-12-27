@@ -337,7 +337,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 
 	output := make([]models.ProcessedItem, 6*9)
 	for _, item := range constants.MUSEUM_INVENTORY {
-		// Setup the frame for the museum
 		itemSlot := formatMuseumItemProgress(&item, museumItems)
 		itemSlot.Texture = fmt.Sprintf("%s%s", utility.GetDomain(), itemSlot.Texture)
 
@@ -352,14 +351,11 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 			pages++
 		}
 
-		// Reserve space for items in the slot
 		itemSlot.ProcessedItem.ContainsItems = make([]models.ProcessedItem, pages*54)
 
 		for page := range pages {
-			// CATEGORIES
 			for index, slot := range constants.MUSEUM_INVENTORY_ITEM_SLOTS {
 				slotIndex := index + page*len(constants.MUSEUM_INVENTORY_ITEM_SLOTS)
-				// SPECIAL ITEMS CATEGORY
 				if itemSlot.InventoryType == "special" {
 					if slotIndex >= len(museumItems.SpecialItems) {
 						continue
@@ -369,7 +365,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					continue
 				}
 
-				// OTHER CATEGORIES
 				categoryItemsAmount := getMuseumSectionAmount(museumItems, itemSlot.InventoryType)
 				if slotIndex >= categoryItemsAmount {
 					continue
@@ -387,7 +382,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 
 				museumItem := museumItems.Items[itemId]
 
-				// MISSING ITEM
 				if museumItem.SkyblockID == "" || museumItem.Missing {
 					var itemData models.ProcessedItem
 					if _, isArmorSet := constants.Museum().ArmorSets[itemId]; isArmorSet {
@@ -407,7 +401,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					continue
 				}
 
-				// DONATED HIGHER TIER
 				if museumItem.DonatedAsAChild {
 					itemData := constants.MUSEUM_INVENTORY_HIGHER_TIER_DONATED_TEMPLATE
 					itemData.Texture = fmt.Sprintf("%s%s", utility.GetDomain(), itemData.Texture)
@@ -422,7 +415,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					continue
 				}
 
-				// NORMAL ITEM
 				itemData := museumItem.Items[0]
 				if len(museumItem.Items) > 1 {
 					itemData.ContainsItems = museumItem.Items
