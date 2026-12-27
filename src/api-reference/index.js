@@ -1,4 +1,3 @@
-// @ts-check
 import { createApiReference } from "https://cdn.jsdelivr.net/npm/@scalar/api-reference/esm.js";
 
 const title = "SkyCrypt API Reference";
