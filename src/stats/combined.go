@@ -146,7 +146,7 @@ func GetCombined(
 		member.AccessoryBagStorage.Tuning.Slots,
 	)
 	mining := GetMining(userProfile, player, skillGearItems)
-	foraging := GetForaging(userProfile, player, skillGearItems)
+	foraging := GetForaging(userProfile, skillGearItems)
 	farming := GetFarming(userProfile, skillGearItems)
 	fishing := GetFishing(userProfile, skillGearItems)
 	enchanting := GetEnchanting(userProfile)

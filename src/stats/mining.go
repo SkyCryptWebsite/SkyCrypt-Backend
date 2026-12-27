@@ -257,11 +257,9 @@ func getGlaciteTunnels(userProfile *skycrypttypes.Member) models.GlaciteTunnels 
 
 func GetMining(userProfile *skycrypttypes.Member, player *skycrypttypes.Player, skillGearItems []models.ProcessedItem) models.MiningOutput {
 	HOTMLevel := stats.GetLevelByXp(int(userProfile.SkillTree.Experience["mining"]), &stats.ExtraSkillData{Type: "hotm"})
-	skills := GetSkills(userProfile, nil, player)
 
 	return models.MiningOutput{
 		Level:                  HOTMLevel,
-		MiningLevel:            skills.Skills["mining"],
 		PeakOfTheMountain:      getPeakOfTheMountain(userProfile),
 		SelectedPickaxeAbility: getSelectedPickaxeAbility(userProfile),
 		Tokens:                 getHotmTokens(HOTMLevel, userProfile),
