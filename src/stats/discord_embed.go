@@ -48,7 +48,7 @@ func getSlayersForEmbed(slayers *models.SlayersOutput) models.EmbedDataSlayers {
 	return output
 }
 
-func GetEmbedData(mowojang *models.MowojangResponse, player *skycrypttypes.Player, userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile, networth map[string]float64) *models.EmbedData {
+func GetEmbedData(mowojang *models.MowojangResponse, player *skycrypttypes.Player, userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile, networth *models.EmbedNetworth) *models.EmbedData {
 	skills := GetSkills(userProfile, profile, player)
 	dungeons := GetDungeons(userProfile)
 	slayers := GetSlayers(userProfile)
@@ -60,9 +60,11 @@ func GetEmbedData(mowojang *models.MowojangResponse, player *skycrypttypes.Playe
 
 	bank += userProfile.Profile.BankAccount
 
-	formattedNetworth := models.EmbedNetworth{
-		Normal:      utility.RoundFloat(networth["normal"], 1),
-		NonCosmetic: utility.RoundFloat(networth["nonCosmetic"], 1),
+	if networth != nil {
+		networth = &models.EmbedNetworth{
+			Normal:      utility.RoundFloat(networth.Normal, 1),
+			NonCosmetic: utility.RoundFloat(networth.NonCosmetic, 1),
+		}
 	}
 
 	return &models.EmbedData{
@@ -75,7 +77,7 @@ func GetEmbedData(mowojang *models.MowojangResponse, player *skycrypttypes.Playe
 		GameMode:        profile.GameMode,
 		SkyBlockLevel:   GetSkyBlockLevel(userProfile).LevelWithProgress,
 		Skills:          getSkillsForEmbed(skills),
-		Networth:        formattedNetworth,
+		Networth:        networth,
 		Purse:           utility.RoundFloat(userProfile.Currencies.CoinPurse, 1),
 		Bank:            utility.RoundFloat(bank, 1),
 		Dungeons:        getDungeonsForEmbed(dungeons),

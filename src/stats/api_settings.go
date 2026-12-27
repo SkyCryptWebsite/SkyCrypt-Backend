@@ -16,3 +16,9 @@ func GetAPISettings(userProfile *skycrypttypes.Member, profile *skycrypttypes.Pr
 		"museum":         museum != nil,
 	}
 }
+
+// HasInventory reports whether the player shares their inventory. With the inventory API off Hypixel still sends an
+// inventory object, holding only the sacks bag.
+func HasInventory(member *skycrypttypes.Member) bool {
+	return member.Inventory != nil && member.Inventory.Inventory.Data != ""
+}

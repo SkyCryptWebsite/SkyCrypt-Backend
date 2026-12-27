@@ -10,7 +10,7 @@ type EmbedData struct {
 	GameMode        string            `json:"game_mode"`
 	SkyBlockLevel   float64           `json:"skyblock_level"`
 	Skills          EmbedDataSkills   `json:"skills"`
-	Networth        EmbedNetworth     `json:"networth"`
+	Networth        *EmbedNetworth    `json:"networth,omitempty"` // missing for players who hide their inventory
 	Purse           float64           `json:"purse"`
 	Bank            float64           `json:"bank"`
 	Dungeons        EmbedDataDungeons `json:"dungeons"`
