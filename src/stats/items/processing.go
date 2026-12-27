@@ -138,7 +138,7 @@ func processItem(item *skycrypttypes.Item, source string, neuItemCache map[strin
 		}
 
 		if wiki, ok := getNEUItemWiki(item.Tag.ExtraAttributes.Id, neuItemCache); ok {
-			processedItem.Wiki = selectWikiLink(wiki)
+			processedItem.Wiki = &wiki[0]
 		}
 	}
 
@@ -299,22 +299,6 @@ func getNEUItemWiki(itemID string, neuItemCache map[string]models.NEUItem) ([]st
 	wiki, ok := notenoughupdates.GetItemWiki(itemID)
 	neuItemCache[itemID] = models.NEUItem{Wiki: wiki}
 	return wiki, ok && len(wiki) > 0
-}
-
-func selectWikiLink(wiki []string) *string {
-	if len(wiki) == 0 {
-		return nil
-	}
-	if len(wiki) == 1 {
-		if !strings.HasPrefix(wiki[0], "https://wiki.hypixel.net/") {
-			return &wiki[0]
-		}
-		return nil
-	}
-	if strings.HasPrefix(wiki[0], "https://wiki.hypixel.net/") {
-		return &wiki[1]
-	}
-	return &wiki[0]
 }
 
 func ProcessSacks(items []models.ProcessedItem, sackContents map[string]int) []models.ProcessedItem {
