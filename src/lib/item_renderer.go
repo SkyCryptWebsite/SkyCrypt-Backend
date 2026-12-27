@@ -37,7 +37,7 @@ func ResolveItemTexture(itemID string, enabledPacks []string) (AppliedItemTextur
 		return AppliedItemTexture{}, fmt.Errorf("couldn't find the texture")
 	}
 	cacheKey := itemTextureResolutionCacheKey(itemID, damage, enabledPacks)
-	if texture, ok, _ := resolvedItemTextures.Get(cacheKey); ok {
+	if texture, ok := resolvedItemTextures.Get(cacheKey); ok {
 		return texture, nil
 	}
 	result, err, _ := itemTextureResolutionGroup.Do(cacheKey, func() (any, error) {
@@ -51,7 +51,7 @@ func ResolveItemTexture(itemID string, enabledPacks []string) (AppliedItemTextur
 	if IsRenderedItemTexture(texture) {
 		ttl = renderedItemCacheTTL
 	}
-	resolvedItemTextures.Set(cacheKey, texture, ttl, 0)
+	resolvedItemTextures.Set(cacheKey, texture, ttl)
 	return texture, nil
 }
 
@@ -70,14 +70,14 @@ var (
 )
 
 func readTextureFile(texturePath string) ([]byte, error) {
-	if data, ok, _ := textureFileBytes.Get(texturePath); ok {
+	if data, ok := textureFileBytes.Get(texturePath); ok {
 		return data, nil
 	}
 	data, err := os.ReadFile(texturePath)
 	if err != nil {
 		return nil, err
 	}
-	textureFileBytes.Set(texturePath, data, renderedItemCacheTTL, 0)
+	textureFileBytes.Set(texturePath, data, renderedItemCacheTTL)
 	return data, nil
 }
 

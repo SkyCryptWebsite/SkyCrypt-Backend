@@ -326,10 +326,8 @@ func lostBoards(ctx context.Context, client *redis.Client) ([]string, error) {
 	for i, board := range boards {
 		exists[i] = pipe.Exists(ctx, board)
 	}
-	if len(boards) > 0 {
-		if _, err := pipe.Exec(ctx); err != nil {
-			return nil, err
-		}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, err
 	}
 	var missing []any
 	for i, board := range boards {
@@ -1012,9 +1010,6 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 		seenAt              time.Time
 	}
 	run := func(pipe redis.Pipeliner) error {
-		if pipe.Len() == 0 {
-			return nil
-		}
 		if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 			return err
 		}

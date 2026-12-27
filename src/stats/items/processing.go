@@ -32,10 +32,6 @@ func newItemBatchProcessor(source string, enabledPacks ...[]string) func([]*skyc
 	}
 }
 
-func ProcessItemsWithNEUCache(items []*skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, enabledPacks ...[]string) []models.ProcessedItem {
-	return ProcessItemsWithNEUCacheAndStats(items, source, neuItemCache, nil, enabledPacks...)
-}
-
 func ProcessItemsWithNEUCacheAndStats(items []*skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, itemStats *ItemProcessingStats, enabledPacks ...[]string) []models.ProcessedItem {
 	if neuItemCache == nil {
 		neuItemCache = map[string]models.NEUItem{}
@@ -62,12 +58,6 @@ func processItemsWithStats(items []*skycrypttypes.Item, source string, neuItemCa
 	}
 
 	return processedItems
-}
-
-func ProcessItem(item *skycrypttypes.Item, source string, enabledPacks ...[]string) models.ProcessedItem {
-	textureCtx := lib.NewTextureApplyContext(enabledPacks...)
-	textureCtx.DisableRuntimeRender = true
-	return processItemWithStats(item, source, map[string]models.NEUItem{}, nil, textureCtx, 0)
 }
 
 func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, itemStats *ItemProcessingStats, textureCtx lib.TextureApplyContext, depth int) models.ProcessedItem {

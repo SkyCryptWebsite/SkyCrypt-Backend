@@ -68,12 +68,6 @@ func buildGarden(ctx context.Context, uuid string, profileId string) ([]byte, er
 
 	isProfileUUID := utility.IsUUID(profileId)
 	g, groupCtx := errgroup.WithContext(ctx)
-	type gardenResult struct {
-		profileID string
-		garden    *skycrypttypes.Garden
-		err       error
-	}
-	var selectedGardenCh chan gardenResult
 
 	if isProfileUUID {
 		g.Go(func() error {
@@ -81,17 +75,6 @@ func buildGarden(ctx context.Context, uuid string, profileId string) ([]byte, er
 			garden, err = api.GetGardenContext(groupCtx, profileId)
 			return err
 		})
-	}
-
-	if profileId == "" {
-		if cachedProfileID := getCachedSelectedProfileID(ctx, uuid); cachedProfileID != "" {
-			selectedGardenCh = make(chan gardenResult, 1)
-			g.Go(func() error {
-				fetchedGarden, err := api.GetGardenContext(groupCtx, cachedProfileID)
-				selectedGardenCh <- gardenResult{profileID: cachedProfileID, garden: fetchedGarden, err: err}
-				return nil
-			})
-		}
 	}
 
 	g.Go(func() error {
@@ -105,18 +88,8 @@ func buildGarden(ctx context.Context, uuid string, profileId string) ([]byte, er
 		if err != nil {
 			return err
 		}
-		if profileId == "" {
-			cacheSelectedProfileID(groupCtx, uuid, profile.ProfileID)
-		}
 
 		if !isProfileUUID {
-			if selectedGardenCh != nil {
-				result := <-selectedGardenCh
-				if result.err == nil && result.profileID == profile.ProfileID {
-					garden = result.garden
-					return nil
-				}
-			}
 			garden, err = api.GetGardenContext(groupCtx, profile.ProfileID)
 			return err
 		}

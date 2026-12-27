@@ -60,10 +60,6 @@ func FormatProfiles(profiles *models.HypixelProfilesResponse) []*models.Profiles
 	return profileStats
 }
 
-func FormatMembers(profile *skycrypttypes.Profile) ([]*models.MemberStats, error) {
-	return FormatMembersContext(context.Background(), profile)
-}
-
 // FormatMembersContext lists the profile's members with their names. Players in known already have a name and are
 // not looked up again.
 func FormatMembersContext(ctx context.Context, profile *skycrypttypes.Profile, known ...*models.MowojangResponse) ([]*models.MemberStats, error) {

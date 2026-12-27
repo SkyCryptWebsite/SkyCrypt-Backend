@@ -67,13 +67,13 @@ func readParsed[T any](ctx context.Context, local *localcache.LocalCache[T], key
 		value, err := readAndParse(ctx, key, parse)
 		return value, err == nil
 	}
-	if value, ok, _ := local.Get(key); ok {
+	if value, ok := local.Get(key); ok {
 		return value, true
 	}
 	result, err, _ := parseGroup.Do(key, func() (any, error) {
 		value, err := readAndParse(context.WithoutCancel(ctx), key, parse)
 		if err == nil {
-			local.Set(key, value, parsedCacheTTL, 0)
+			local.Set(key, value, parsedCacheTTL)
 		}
 		return value, err
 	})
@@ -104,10 +104,6 @@ const (
 	gardenCacheTTL         = 30 * time.Minute
 	hypixelRequestAttempts = 2
 )
-
-func GetPlayer(uuid string) (*skycrypttypes.Player, error) {
-	return GetPlayerContext(context.Background(), uuid)
-}
 
 func GetPlayerContext(ctx context.Context, uuid string) (*skycrypttypes.Player, error) {
 	if utility.IsForensicsEnabled() {
@@ -188,10 +184,6 @@ func fetchPlayerFresh(ctx context.Context, uuid string) (*skycrypttypes.Player, 
 	return &rawReponse.Player, nil
 }
 
-func GetProfiles(uuid string) (*models.HypixelProfilesResponse, error) {
-	return GetProfilesContext(context.Background(), uuid)
-}
-
 func GetProfilesContext(ctx context.Context, uuid string) (*models.HypixelProfilesResponse, error) {
 	if utility.IsForensicsEnabled() {
 		defer forensics.TrackSpan("api.GetProfiles")()
@@ -259,7 +251,7 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 	}
 
 	if fresh {
-		parsedProfiles.Set(key, &response, parsedCacheTTL, 0)
+		parsedProfiles.Set(key, &response, parsedCacheTTL)
 		cacheFreshParsed(ctx, key, body, profilesCacheTTL)
 	}
 	if utility.IsForensicsEnabled() {
@@ -272,10 +264,6 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 	}
 
 	return &response, nil
-}
-
-func GetProfile(uuid string, profileId ...string) (*skycrypttypes.Profile, error) {
-	return GetProfileContext(context.Background(), uuid, profileId...)
 }
 
 func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*skycrypttypes.Profile, error) {
@@ -313,10 +301,6 @@ func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*
 	}
 
 	return &skycrypttypes.Profile{}, fmt.Errorf("%w: profile with ID %s not found for UUID %s", ErrProfileNotFound, targetProfileId, uuid)
-}
-
-func GetMuseum(profileId string) (map[string]*skycrypttypes.Museum, error) {
-	return GetMuseumContext(context.Background(), profileId)
 }
 
 func GetMuseumContext(ctx context.Context, profileId string) (map[string]*skycrypttypes.Museum, error) {
@@ -372,14 +356,10 @@ func fetchMuseumFresh(ctx context.Context, profileId string) (map[string]*skycry
 	}
 
 	if fresh {
-		parsedMuseums.Set(key, rawReponse.Members, parsedCacheTTL, 0)
+		parsedMuseums.Set(key, rawReponse.Members, parsedCacheTTL)
 		cacheFreshParsed(ctx, key, body, museumCacheTTL)
 	}
 	return rawReponse.Members, nil
-}
-
-func GetGarden(profileId string) (*skycrypttypes.Garden, error) {
-	return GetGardenContext(context.Background(), profileId)
 }
 
 func GetGardenContext(ctx context.Context, profileId string) (*skycrypttypes.Garden, error) {

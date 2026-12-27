@@ -9,7 +9,7 @@ import (
 
 func TestSweepExpiredEveryDropsUnreadEntries(t *testing.T) {
 	cache := NewLocalCache[[]byte](16)
-	cache.Set("profile", make([]byte, 1<<20), 20*time.Millisecond, 0)
+	cache.Set("profile", make([]byte, 1<<20), 20*time.Millisecond)
 	cache.SweepExpiredEvery(10 * time.Millisecond)
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -30,11 +30,11 @@ func TestExpiredReadsDontGrowTheOrder(t *testing.T) {
 	keys := []string{"a", "b", "c"}
 	for range 200 {
 		for _, key := range keys {
-			cache.Set(key, 1, time.Nanosecond, 0)
+			cache.Set(key, 1, time.Nanosecond)
 		}
 		time.Sleep(time.Microsecond)
 		for _, key := range keys {
-			if _, ok, _ := cache.Get(key); ok {
+			if _, ok := cache.Get(key); ok {
 				t.Fatalf("%s should have expired", key)
 			}
 		}
@@ -49,15 +49,15 @@ func TestExpiredReadsDontGrowTheOrder(t *testing.T) {
 func TestFullCacheEvictsTheOldest(t *testing.T) {
 	cache := NewLocalCache[int](3)
 	for i, key := range []string{"a", "b", "c", "d", "e"} {
-		cache.Set(key, i, time.Hour, 0)
+		cache.Set(key, i, time.Hour)
 	}
 	for _, key := range []string{"a", "b"} {
-		if _, ok, _ := cache.Get(key); ok {
+		if _, ok := cache.Get(key); ok {
 			t.Errorf("%s should have been evicted", key)
 		}
 	}
 	for _, key := range []string{"c", "d", "e"} {
-		if _, ok, _ := cache.Get(key); !ok {
+		if _, ok := cache.Get(key); !ok {
 			t.Errorf("%s should still be cached", key)
 		}
 	}

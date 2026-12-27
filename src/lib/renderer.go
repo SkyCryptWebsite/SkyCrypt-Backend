@@ -237,7 +237,7 @@ func RenderHead(textureId string) ([]byte, error) {
 	if data, err := os.ReadFile(cachePath); err == nil {
 		return data, nil
 	}
-	if _, failed, _ := failedHeads.Get(textureId); failed {
+	if _, failed := failedHeads.Get(textureId); failed {
 		return nil, ErrTextureNotFound
 	}
 
@@ -302,7 +302,7 @@ func RenderHead(textureId string) ([]byte, error) {
 	if err != nil {
 		log.Printf("Error rendering head for texture %s: %v", textureId, err)
 		if errors.Is(err, ErrTextureNotFound) {
-			failedHeads.Set(strings.Clone(textureId), struct{}{}, failedHeadTTL, 0)
+			failedHeads.Set(strings.Clone(textureId), struct{}{}, failedHeadTTL)
 		}
 		return nil, err
 	}

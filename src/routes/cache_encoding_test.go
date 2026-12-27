@@ -26,16 +26,11 @@ func TestCachedResponseRoundTrip(t *testing.T) {
 	}
 }
 
-func TestCachedResponseOldFormat(t *testing.T) {
-	cached, err := decodeCachedResponse([]byte(`{"old":true}`))
-	if err != nil || cached.gzipped != nil || cached.etag != "" {
-		t.Fatalf("old entry decoded as %+v, %v", cached, err)
-	}
-	if plain, _ := cached.body(); string(plain) != `{"old":true}` {
-		t.Fatalf("old entry body %q", plain)
-	}
-	if _, err := decodeCachedResponse([]byte(cachedResponseMagic + "\xff")); err == nil {
-		t.Fatal("a truncated entry should fail")
+func TestBadCachedResponse(t *testing.T) {
+	for _, entry := range []string{`{"no":"magic"}`, cachedResponseMagic + "\xff"} {
+		if _, err := decodeCachedResponse([]byte(entry)); err == nil {
+			t.Errorf("decodeCachedResponse(%q) should fail", entry)
+		}
 	}
 }
 

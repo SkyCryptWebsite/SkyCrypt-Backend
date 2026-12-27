@@ -31,23 +31,6 @@ func TestUniqueUnresolvedUUIDs(t *testing.T) {
 	}
 }
 
-func TestUniqueUnresolvedUsernames(t *testing.T) {
-	usernames := map[string]string{
-		"resolved": "Resolved",
-	}
-
-	got := uniqueUnresolvedUsernames([]string{"", "a", "resolved", "a", "b", "b"}, usernames)
-	want := []string{"a", "b"}
-	if len(got) != len(want) {
-		t.Fatalf("len = %d, want %d: %v", len(got), len(want), got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got[%d] = %q, want %q: %v", i, got[i], want[i], got)
-		}
-	}
-}
-
 // A build resolves the player and looks up member names at the same time; both must share one Mojang fetch.
 func TestResolvePlayerAndGetUsernameShareOneFetch(t *testing.T) {
 	const uuid = "0123456789abcdef0123456789abcdef"

@@ -93,7 +93,7 @@ func (r cachedResponse) sendAs(out *jsonOutput, encoding requestEncoding, plain 
 	case etagMatches(encoding.ifNoneMatch, r.etag):
 		out.Status = fiber.StatusNotModified
 		out.Body = nil
-	case r.gzipped != nil && encoding.acceptsGzip:
+	case encoding.acceptsGzip:
 		out.ContentEncoding = "gzip"
 		out.Body = r.gzipped
 	default:

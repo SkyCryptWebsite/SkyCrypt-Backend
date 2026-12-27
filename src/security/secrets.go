@@ -1,7 +1,6 @@
 package security
 
 import (
-	"errors"
 	"os"
 	"strings"
 )
@@ -33,8 +32,4 @@ func (err redactedError) Error() string {
 
 func (err redactedError) Unwrap() error {
 	return err.err
-}
-
-func (err redactedError) Is(target error) bool {
-	return errors.Is(err.err, target)
 }

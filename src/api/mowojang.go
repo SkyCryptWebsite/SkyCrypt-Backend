@@ -93,10 +93,6 @@ func getMowojang(ctx context.Context, path string) (body []byte, ok bool) {
 	return body, true
 }
 
-func GetUUID(username string, throwAnError ...bool) (string, error) {
-	return GetUUIDContext(context.Background(), username, throwAnError...)
-}
-
 func GetUUIDContext(ctx context.Context, username string, throwAnError ...bool) (string, error) {
 	if utility.IsForensicsEnabled() {
 		defer forensics.TrackSpan("api.GetUUID")()
@@ -108,20 +104,20 @@ func GetUUIDContext(ctx context.Context, username string, throwAnError ...bool) 
 	}
 
 	key := fmt.Sprintf("uuid:%s", strings.ToLower(username))
-	if cachedUUID, ok, _ := uuidLocalCache.Get(key); ok {
+	if cachedUUID, ok := uuidLocalCache.Get(key); ok {
 		return cachedUUID, nil
 	}
 	cachedUUID, err := redis.GetContext(ctx, key)
 	if err == nil && cachedUUID != "" {
-		uuidLocalCache.Set(key, cachedUUID, identityCacheTTL, identityCacheTTL)
+		uuidLocalCache.Set(key, cachedUUID, identityCacheTTL)
 		return cachedUUID, nil
 	}
 
 	missingKey := missingPlayerKey(username)
-	_, missing, _ := uuidLocalCache.Get(missingKey)
+	_, missing := uuidLocalCache.Get(missingKey)
 	if !missing {
 		if value, err := redis.GetContext(ctx, missingKey); err == nil && value != "" {
-			uuidLocalCache.Set(missingKey, value, missingPlayerTTL, missingPlayerTTL)
+			uuidLocalCache.Set(missingKey, value, missingPlayerTTL)
 			missing = true
 		}
 	}
@@ -136,8 +132,8 @@ func GetUUIDContext(ctx context.Context, username string, throwAnError ...bool) 
 		if uuid, name, seenAt, ok := store.LookupUUID(ctx, username); ok && time.Since(seenAt) < maxAge {
 			// Not cached under the username: requests for current data must still ask who has it now.
 			nameKey := fmt.Sprintf("username:%s", uuid)
-			if _, known, _ := usernameLocalCache.Get(nameKey); !known {
-				usernameLocalCache.Set(nameKey, name, storedNameCacheTTL, storedNameCacheTTL)
+			if _, known := usernameLocalCache.Get(nameKey); !known {
+				usernameLocalCache.Set(nameKey, name, storedNameCacheTTL)
 			}
 			return uuid, nil
 		}
@@ -178,10 +174,6 @@ func fetchUUID(ctx context.Context, username string, shouldThrowError bool) (str
 	return post.UUID, nil
 }
 
-func GetUsername(uuid string, throwAnError ...bool) (string, error) {
-	return GetUsernameContext(context.Background(), uuid, throwAnError...)
-}
-
 func GetUsernameContext(ctx context.Context, uuid string, throwAnError ...bool) (string, error) {
 	if utility.IsForensicsEnabled() {
 		defer forensics.TrackSpan("api.GetUsername")()
@@ -193,12 +185,12 @@ func GetUsernameContext(ctx context.Context, uuid string, throwAnError ...bool) 
 	}
 
 	key := fmt.Sprintf("username:%s", uuid)
-	if cachedUsername, ok, _ := usernameLocalCache.Get(key); ok {
+	if cachedUsername, ok := usernameLocalCache.Get(key); ok {
 		return cachedUsername, nil
 	}
 	cachedUsername, err := redis.GetContext(ctx, key)
 	if err == nil && cachedUsername != "" {
-		usernameLocalCache.Set(key, cachedUsername, identityCacheTTL, identityCacheTTL)
+		usernameLocalCache.Set(key, cachedUsername, identityCacheTTL)
 		return cachedUsername, nil
 	}
 
@@ -212,10 +204,6 @@ func GetUsernameContext(ctx context.Context, uuid string, throwAnError ...bool) 
 		return "", nil
 	}
 	return resolved.Name, nil
-}
-
-func ResolvePlayer(input string, throwAnError ...bool) (*models.MowojangResponse, error) {
-	return ResolvePlayerContext(context.Background(), input, throwAnError...)
 }
 
 func ResolvePlayerContext(ctx context.Context, input string, throwAnError ...bool) (*models.MowojangResponse, error) {
@@ -344,7 +332,7 @@ func KnownPlayersContext(ctx context.Context, uuids []string) (known map[string]
 	names := store.LookupNames(ctx, uncached)
 	var lookup []string
 	for _, uuid := range uncached {
-		_, failed, _ := failedNames.Get(uuid)
+		_, failed := failedNames.Get(uuid)
 		if !failed {
 			lookup = append(lookup, uuid)
 		}
@@ -364,7 +352,7 @@ func KnownPlayersContext(ctx context.Context, uuids []string) (known map[string]
 		resolved := ResolvePlayersContext(ctx, lookup)
 		for _, uuid := range lookup {
 			if resolved[uuid] == nil {
-				failedNames.Set(uuid, true, failedNameTTL, failedNameTTL)
+				failedNames.Set(uuid, true, failedNameTTL)
 			}
 		}
 	}()
@@ -378,7 +366,7 @@ func cachedPlayers(ctx context.Context, uuids []string) map[string]*models.Mowoj
 	keyToUUID := make(map[string]string, len(uuids))
 	for _, uuid := range uuids {
 		key := fmt.Sprintf("username:%s", uuid)
-		if name, ok, _ := usernameLocalCache.Get(key); ok && name != "" {
+		if name, ok := usernameLocalCache.Get(key); ok && name != "" {
 			known[uuid] = &models.MowojangResponse{UUID: uuid, Name: name}
 			continue
 		}
@@ -395,79 +383,11 @@ func cachedPlayers(ctx context.Context, uuids []string) map[string]*models.Mowoj
 	return known
 }
 
-func GetUsernamesContext(ctx context.Context, uuids []string) map[string]string {
-	usernames := make(map[string]string, len(uuids))
-	keys := make([]string, 0, len(uuids))
-	keyToUUID := make(map[string]string, len(uuids))
-
-	for _, uuid := range uuids {
-		if uuid == "" {
-			continue
-		}
-		key := fmt.Sprintf("username:%s", uuid)
-		if cachedUsername, ok, _ := usernameLocalCache.Get(key); ok {
-			usernames[uuid] = cachedUsername
-			continue
-		}
-		if _, exists := keyToUUID[key]; exists {
-			continue
-		}
-		keys = append(keys, key)
-		keyToUUID[key] = uuid
-	}
-
-	cache, err := redis.GetManyContext(ctx, keys)
-	if err == nil {
-		for key, value := range cache {
-			usernames[keyToUUID[key]] = value
-			usernameLocalCache.Set(key, value, identityCacheTTL, identityCacheTTL)
-		}
-	}
-
-	// Cache misses each need a Mojang call; make them side by side rather than one after another.
-	// uniqueUnresolvedUsernames already drops empty, resolved and repeated IDs, so the loop never reads usernames
-	// while the goroutines write to it.
-	var mu sync.Mutex
-	var g errgroup.Group
-	g.SetLimit(8)
-	for _, uuid := range uniqueUnresolvedUsernames(uuids, usernames) {
-		g.Go(func() error {
-			username, err := GetUsernameContext(ctx, uuid, false)
-			if err != nil || username == "" {
-				username = "Unknown"
-			}
-			mu.Lock()
-			usernames[uuid] = username
-			mu.Unlock()
-			return nil
-		})
-	}
-	_ = g.Wait()
-
-	return usernames
-}
-
 func uniqueUnresolvedUUIDs(uuids []string, resolved map[string]*models.MowojangResponse) []string {
 	seen := make(map[string]struct{}, len(uuids))
 	out := make([]string, 0, len(uuids))
 	for _, uuid := range uuids {
 		if uuid == "" || resolved[uuid] != nil {
-			continue
-		}
-		if _, ok := seen[uuid]; ok {
-			continue
-		}
-		seen[uuid] = struct{}{}
-		out = append(out, uuid)
-	}
-	return out
-}
-
-func uniqueUnresolvedUsernames(uuids []string, usernames map[string]string) []string {
-	seen := make(map[string]struct{}, len(uuids))
-	out := make([]string, 0, len(uuids))
-	for _, uuid := range uuids {
-		if uuid == "" || usernames[uuid] != "" {
 			continue
 		}
 		if _, ok := seen[uuid]; ok {
@@ -490,7 +410,7 @@ func resolvePlayerByUUIDContext(ctx context.Context, uuid string) (*models.Mowoj
 // mowojang or Mojang.
 func CachedPlayerContext(ctx context.Context, uuid string) (*models.MowojangResponse, bool) {
 	// A UUID and its name are the whole answer, so a name this process already knows needs no Redis or Mojang call.
-	if name, ok, _ := usernameLocalCache.Get(fmt.Sprintf("username:%s", uuid)); ok && name != "" {
+	if name, ok := usernameLocalCache.Get(fmt.Sprintf("username:%s", uuid)); ok && name != "" {
 		return &models.MowojangResponse{UUID: uuid, Name: name}, true
 	}
 
@@ -603,7 +523,7 @@ func resolvePlayerFromMojangContext(ctx context.Context, uuid string) (*models.M
 		if name, ok := store.LookupName(ctx, uuid); ok {
 			// Kept briefly, so the rest of this build and the next few requests don't ask Mojang again while it is
 			// failing or rate limiting.
-			usernameLocalCache.Set(fmt.Sprintf("username:%s", uuid), name, storedNameCacheTTL, storedNameCacheTTL)
+			usernameLocalCache.Set(fmt.Sprintf("username:%s", uuid), name, storedNameCacheTTL)
 			return &models.MowojangResponse{UUID: uuid, Name: name}, nil
 		}
 		if err == nil {
@@ -656,7 +576,7 @@ func missingPlayerKey(username string) string {
 
 func rememberMissingPlayer(ctx context.Context, username string) {
 	key := missingPlayerKey(username)
-	uuidLocalCache.Set(key, "1", missingPlayerTTL, missingPlayerTTL)
+	uuidLocalCache.Set(key, "1", missingPlayerTTL)
 	_ = redis.SetContext(ctx, key, "1", int(missingPlayerTTL.Seconds()))
 }
 
@@ -685,8 +605,8 @@ func cacheMowojangIdentity(ctx context.Context, name string, uuid string, body s
 		fmt.Sprintf("uuid:%s", strings.ToLower(name)): uuid,
 		fmt.Sprintf("username:%s", uuid):              name,
 	}
-	usernameLocalCache.Set(fmt.Sprintf("username:%s", uuid), name, identityCacheTTL, identityCacheTTL)
-	uuidLocalCache.Set(fmt.Sprintf("uuid:%s", strings.ToLower(name)), uuid, identityCacheTTL, identityCacheTTL)
+	usernameLocalCache.Set(fmt.Sprintf("username:%s", uuid), name, identityCacheTTL)
+	uuidLocalCache.Set(fmt.Sprintf("uuid:%s", strings.ToLower(name)), uuid, identityCacheTTL)
 	if body != "" {
 		values[fmt.Sprintf("mowojang:%s", uuid)] = body
 		if includeFullResponse {
