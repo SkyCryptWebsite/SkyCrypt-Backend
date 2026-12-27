@@ -306,7 +306,7 @@ func assertSameProfiles(t *testing.T, original, rebuilt []byte) {
 		packedA, _ := Pack(objectA)
 		packedA = withoutDroppedTags(t, packedA)
 		packedB, _ := Pack(objectB)
-		if !SameContent(packedA, packedB) {
+		if !sameContent(packedA, packedB) {
 			t.Fatalf("profile %s changed", idA)
 		}
 	}

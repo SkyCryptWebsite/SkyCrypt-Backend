@@ -196,6 +196,9 @@ func ingestItem(ctx context.Context, value []byte, now time.Time) (endpoint stri
 	if err != nil {
 		return e.name, outcomeFailed, fmt.Errorf("payload: %w", err)
 	}
+	if err := store.CheckInflated(body, maxBodyBytes); err != nil {
+		return e.name, outcomeFailed, fmt.Errorf("payload: %w", err)
+	}
 	if !successful(body) {
 		return e.name, outcomeUnsuccessful, nil
 	}

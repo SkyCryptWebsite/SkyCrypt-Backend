@@ -95,7 +95,7 @@ func TestPackUnpackRoundTrip(t *testing.T) {
 		}
 
 		again, err := Pack(unpacked)
-		if err != nil || !SameContent(again, packed) {
+		if err != nil || !sameContent(again, packed) {
 			t.Fatalf("packing the unpacked body gave a different container")
 		}
 	}
@@ -145,6 +145,30 @@ func TestPackStoresBodiesWithMarkerBytesVerbatim(t *testing.T) {
 	}
 }
 
+func TestCheckInflated(t *testing.T) {
+	bomb := gzipBase64(t, strings.Repeat("0", 1000))
+	for name, body := range map[string]string{
+		"one string":     `{"a":"` + bomb + `"}`,
+		"escaped magic":  `{"a":"\u0048` + bomb[1:] + `"}`,
+		"split magic":    `{"a":"H\n` + bomb[1:] + `"}`,
+		"raw line break": "{\"a\":\"H\n" + bomb[1:] + `"}`,
+		"cut off":        `{"a":"` + bomb[:len(bomb)-12] + `"}`,
+		"two members":    `{"a":"` + base64.StdEncoding.EncodeToString(append(mustDecode(t, gzipBase64(t, "small")), mustDecode(t, bomb)...)) + `"}`,
+	} {
+		if err := CheckInflated([]byte(body), 900); err == nil {
+			t.Errorf("%s: 1000 bytes passed a limit of 900", name)
+		}
+	}
+
+	two := []byte(`{"text":"say \"H4sI\"","a":["` + bomb + `","` + bomb + `"]}`)
+	if err := CheckInflated(two, 2000); err != nil {
+		t.Errorf("2000 bytes in two strings: %v", err)
+	}
+	if err := CheckInflated(two, 1999); err == nil {
+		t.Error("the limit doesn't cover both strings together")
+	}
+}
+
 func mustDecode(t *testing.T, value string) []byte {
 	t.Helper()
 	out, err := base64.StdEncoding.DecodeString(value)
@@ -167,4 +191,25 @@ func TestSplitProfileDropsRequesterFields(t *testing.T) {
 	if string(object) != want {
 		t.Fatalf("object = %s", object)
 	}
+}
+
+// sameContent reports whether two containers hold the same JSON and payloads. The marker bytes may differ: a payload
+// re-gzipped by Unpack can end up without base64 padding, so the escaped-padding marker has nothing to record.
+func sameContent(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		x, y := a[i], b[i]
+		if x == markerEscaped {
+			x = markerPlain
+		}
+		if y == markerEscaped {
+			y = markerPlain
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
