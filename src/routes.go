@@ -155,8 +155,8 @@ func SetupRoutes(app *fiber.App) {
 	api.Get("/openapi/reference.js", apiReferenceScriptHandler)
 }
 
-// cacheStaticResponse keeps the week-long max-age for files whose URL fixes their bytes: hash= renders, and heads,
-// potions and leather named after what they show. Other files in rendered/ and derived/ (the pack manifest) change
+// cacheStaticResponse keeps the week-long max-age for files whose URL fixes their bytes: hash= renders, and heads
+// named after what they show. Other files in rendered/ and derived/ (the pack manifest) change
 // in place, so clients revalidate them.
 func cacheStaticResponse(c fiber.Ctx) error {
 	path := c.Path()

@@ -9,6 +9,7 @@ package lib
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -25,7 +26,6 @@ import (
 	"skycrypt/src/constants"
 	"skycrypt/src/localcache"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -36,9 +36,6 @@ import (
 var textureDir = "assets/static"
 
 var headGroup singleflight.Group
-
-// renderGroup merges concurrent potion and leather renders of the same file.
-var renderGroup singleflight.Group
 
 // writeFileAtomic writes through a temporary file and a rename, so readers see the old file or the whole new one,
 // never a half-written PNG.
@@ -70,154 +67,66 @@ func writeFileAtomic(path string, data []byte) error {
 // ErrTextureNotFound means the request names nothing we can render; routes answer it with a 404.
 var ErrTextureNotFound = errors.New("texture not found")
 
-var hexColorPattern = regexp.MustCompile(`^[0-9a-f]{6}$`)
-
 func RenderPotion(potionType, hexColor string) ([]byte, error) {
-	// Hex parsing ignores case; one cache file and render per colour, not per spelling.
-	hexColor = strings.ToLower(hexColor)
-	// Both values end up in a file name, so only known ones may create a file.
-	if (potionType != "normal" && potionType != "splash") || !hexColorPattern.MatchString(hexColor) {
+	bottle := map[string]string{"normal": "potion.png", "splash": "splash_potion.png"}[potionType]
+	if bottle == "" {
 		return nil, ErrTextureNotFound
 	}
-	cachePath := filepath.Join(CACHE_DIR, "potions", fmt.Sprintf("potion_%s_%s.png", potionType, hexColor))
-	if _, err := os.Stat(cachePath); err == nil {
-		data, err := os.ReadFile(cachePath)
-		if err == nil {
-			return data, nil
-		}
-
-		log.Println("Error reading cached potion texture:", err)
-	}
-
-	// Concurrent first requests for one potion render it once.
-	result, err, _ := renderGroup.Do(cachePath, func() (any, error) {
-		return renderPotionUncached(potionType, hexColor, cachePath)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result.([]byte), nil
-}
-
-func renderPotionUncached(potionType, hexColor string, cachePath string) ([]byte, error) {
-
-	liquidPath := filepath.Join(textureDir, "potions", "potion_overlay.png")
-
-	var bottlePath string
-	if potionType == "splash" {
-		bottlePath = filepath.Join(textureDir, "potions", "splash_potion.png")
-	} else {
-		bottlePath = filepath.Join(textureDir, "potions", "potion.png")
-	}
-
-	liquidChan := make(chan imageResult)
-	bottleChan := make(chan imageResult)
-
-	go func() {
-		img, err := loadImage(liquidPath)
-		liquidChan <- imageResult{img, err}
-	}()
-
-	go func() {
-		img, err := loadImage(bottlePath)
-		bottleChan <- imageResult{img, err}
-	}()
-
-	liquidResult := <-liquidChan
-	bottleResult := <-bottleChan
-
-	if liquidResult.err != nil {
-		return nil, fmt.Errorf("failed to load liquid image: %w", liquidResult.err)
-	}
-	if bottleResult.err != nil {
-		return nil, fmt.Errorf("failed to load bottle image: %w", bottleResult.err)
-	}
-
-	output, err := renderColoredItem("#"+hexColor, liquidResult.img, bottleResult.img)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render colored potion: %w", err)
-	}
-
-	if err := os.MkdirAll(filepath.Join(CACHE_DIR, "potions"), 0755); err != nil {
-		log.Println("Error creating cache directory for potions:", err)
-	} else {
-		if err := writeFileAtomic(cachePath, output); err != nil {
-			log.Println("Error saving potion texture to cache:", err)
-		}
-	}
-
-	return output, nil
+	dir := filepath.Join(textureDir, "potions")
+	return renderTinted(hexColor, filepath.Join(dir, "potion_overlay.png"), filepath.Join(dir, bottle))
 }
 
 func RenderArmor(armorType, hexColor string) ([]byte, error) {
-	// Hex parsing ignores case; one cache file and render per colour, not per spelling.
-	hexColor = strings.ToLower(hexColor)
-	if !slices.Contains(constants.ARMOR_TYPES, armorType) || !hexColorPattern.MatchString(hexColor) {
+	if !slices.Contains(constants.ARMOR_TYPES, armorType) {
 		return nil, ErrTextureNotFound
 	}
-	cachePath := filepath.Join(CACHE_DIR, "leather", fmt.Sprintf("leather_%s_%s.png", armorType, hexColor))
-	if _, err := os.Stat(cachePath); err == nil {
-		data, err := os.ReadFile(cachePath)
-		if err == nil {
-			return data, nil
-		}
+	base := filepath.Join(textureDir, "armor", "leather_"+armorType)
+	return renderTinted(hexColor, base+".png", base+"_overlay.png")
+}
 
-		log.Println("Error reading cached armor texture:", err)
+// renderTinted multiplies the base image with a colour and draws the overlay on top. Renders aren't kept on disk: the
+// colour comes from a public URL, so there could be 16.7 million files per image.
+func renderTinted(hexColor, basePath, overlayPath string) ([]byte, error) {
+	tint, err := hex.DecodeString(hexColor)
+	if err != nil || len(tint) != 3 {
+		return nil, ErrTextureNotFound
+	}
+	base, err := loadImage(basePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load base image: %w", err)
+	}
+	overlay, err := loadImage(overlayPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load overlay image: %w", err)
 	}
 
-	// Concurrent first requests for one leather piece render it once.
-	result, err, _ := renderGroup.Do(cachePath, func() (any, error) {
-		return renderArmorUncached(armorType, hexColor, cachePath)
-	})
-	if err != nil {
+	canvas := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	draw.Draw(canvas, canvas.Bounds(), base, image.Point{}, draw.Src)
+	for i := 0; i < len(canvas.Pix); i += 4 {
+		for channel, value := range tint {
+			canvas.Pix[i+channel] = uint8(uint16(canvas.Pix[i+channel]) * uint16(value) / 255)
+		}
+	}
+	draw.Draw(canvas, canvas.Bounds(), overlay, image.Point{}, draw.Over)
+
+	var out bytes.Buffer
+	if err := tintedEncoder.Encode(&out, canvas); err != nil {
 		return nil, err
 	}
-	return result.([]byte), nil
+	return out.Bytes(), nil
 }
 
-func renderArmorUncached(armorType, hexColor string, cachePath string) ([]byte, error) {
+// tintedEncoder reuses its buffers, which are 1 MB for a 1 KB image.
+var tintedEncoder = png.Encoder{BufferPool: new(pngBufferPool)}
 
-	basePath := filepath.Join(textureDir, "armor", fmt.Sprintf("leather_%s.png", armorType))
-	overlayPath := filepath.Join(textureDir, "armor", fmt.Sprintf("leather_%s_overlay.png", armorType))
+type pngBufferPool struct{ pool sync.Pool }
 
-	baseChan := make(chan imageResult)
-	overlayChan := make(chan imageResult)
-
-	go func() {
-		img, err := loadImage(basePath)
-		baseChan <- imageResult{img, err}
-	}()
-
-	go func() {
-		img, err := loadImage(overlayPath)
-		overlayChan <- imageResult{img, err}
-	}()
-
-	baseResult := <-baseChan
-	overlayResult := <-overlayChan
-
-	if baseResult.err != nil {
-		return nil, fmt.Errorf("failed to load armor base image: %w", baseResult.err)
-	}
-	if overlayResult.err != nil {
-		return nil, fmt.Errorf("failed to load armor overlay image: %w", overlayResult.err)
-	}
-
-	output, err := renderColoredItem("#"+hexColor, baseResult.img, overlayResult.img)
-	if err != nil {
-		return nil, fmt.Errorf("failed to render colored armor: %w", err)
-	}
-
-	if err := os.MkdirAll(filepath.Join(CACHE_DIR, "leather"), 0755); err != nil {
-		log.Println("Error creating cache directory for leather armor:", err)
-	} else {
-		if err := writeFileAtomic(cachePath, output); err != nil {
-			log.Println("Error saving leather armor to cache:", err)
-		}
-	}
-
-	return output, nil
+func (p *pngBufferPool) Get() *png.EncoderBuffer {
+	buffer, _ := p.pool.Get().(*png.EncoderBuffer)
+	return buffer
 }
+
+func (p *pngBufferPool) Put(buffer *png.EncoderBuffer) { p.pool.Put(buffer) }
 
 // failedHeads remembers textures Mojang says don't exist, so repeated requests for a bad ID don't each make a new
 // call to textures.minecraft.net. Other failures aren't remembered: they may be a passing outage.
@@ -354,30 +263,6 @@ func RenderLocalHead(cacheID string, texturePath string) []byte {
 		return nil
 	}
 	return data
-}
-
-type imageResult struct {
-	img image.Image
-	err error
-}
-
-func renderColoredItem(hexColor string, baseImage, overlayImage image.Image) ([]byte, error) {
-	canvas := image.NewRGBA(image.Rect(0, 0, 16, 16))
-
-	col, err := parseHexColor(hexColor)
-	if err != nil {
-		return nil, fmt.Errorf("invalid color format: %w", err)
-	}
-
-	fillRect(canvas, col)
-
-	multiplyBlend(canvas, baseImage)
-
-	destinationInBlend(canvas, baseImage)
-
-	draw.Draw(canvas, canvas.Bounds(), overlayImage, image.Point{}, draw.Over)
-
-	return imageToPNGBuffer(canvas)
 }
 
 const (
@@ -602,89 +487,6 @@ func loadImage(path string) (image.Image, error) {
 
 	imageCache.Store(path, img)
 	return img, nil
-}
-
-func parseHexColor(hexColor string) (color.RGBA, error) {
-	if len(hexColor) != 7 || hexColor[0] != '#' {
-		return color.RGBA{}, fmt.Errorf("invalid hex color format: %s", hexColor)
-	}
-
-	rVal, err := strconv.ParseUint(hexColor[1:3], 16, 8)
-	if err != nil {
-		return color.RGBA{}, err
-	}
-	gVal, err := strconv.ParseUint(hexColor[3:5], 16, 8)
-	if err != nil {
-		return color.RGBA{}, err
-	}
-	bVal, err := strconv.ParseUint(hexColor[5:7], 16, 8)
-	if err != nil {
-		return color.RGBA{}, err
-	}
-
-	return color.RGBA{uint8(rVal), uint8(gVal), uint8(bVal), 255}, nil
-}
-
-func fillRect(img *image.RGBA, col color.RGBA) {
-	bounds := img.Bounds()
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			img.Set(x, y, col)
-		}
-	}
-}
-
-func multiplyBlend(canvas *image.RGBA, src image.Image) {
-	bounds := canvas.Bounds()
-	srcBounds := src.Bounds()
-
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			if x < srcBounds.Max.X && y < srcBounds.Max.Y {
-				canvasColor := canvas.RGBAAt(x, y)
-				srcColor := color.RGBAModel.Convert(src.At(x, y)).(color.RGBA)
-
-				// Multiply blend: (canvas * src) / 255
-				r := uint8((uint16(canvasColor.R) * uint16(srcColor.R)) / 255)
-				g := uint8((uint16(canvasColor.G) * uint16(srcColor.G)) / 255)
-				b := uint8((uint16(canvasColor.B) * uint16(srcColor.B)) / 255)
-				a := srcColor.A // Keep source alpha
-
-				canvas.Set(x, y, color.RGBA{r, g, b, a})
-			}
-		}
-	}
-}
-
-func destinationInBlend(canvas *image.RGBA, src image.Image) {
-	bounds := canvas.Bounds()
-	srcBounds := src.Bounds()
-
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			if x < srcBounds.Max.X && y < srcBounds.Max.Y {
-				canvasColor := canvas.RGBAAt(x, y)
-				srcColor := color.RGBAModel.Convert(src.At(x, y)).(color.RGBA)
-
-				canvas.Set(x, y, color.RGBA{
-					canvasColor.R,
-					canvasColor.G,
-					canvasColor.B,
-					srcColor.A, // Use source alpha as mask
-				})
-			} else {
-				canvas.Set(x, y, color.RGBA{0, 0, 0, 0})
-			}
-		}
-	}
-}
-
-func imageToPNGBuffer(img image.Image) ([]byte, error) {
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 func cropSection(img image.Image, x, y uint32) image.Image {
