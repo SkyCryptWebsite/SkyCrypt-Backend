@@ -1,16 +1,16 @@
 package neu
 
 type FormattedShard struct {
-	Texture      string   `json:"texture"`
-	Name         string   `json:"name"`
-	AbilityName  string   `json:"abilityName"`
-	Lore         []string `json:"lore"`
-	Rarity       string   `json:"rarity"`
-	Family       []string `json:"family"`
-	ShardID      string   `json:"shardId"`
-	ShardStackId string   `json:"shardStackId"`
-	ShardOwnedId string   `json:"shardOwnedId"`
-	BazaarName   string   `json:"bazaarName"`
+	Texture      string
+	Name         string
+	AbilityName  string
+	Lore         []string
+	Rarity       string
+	Family       []string
+	ShardID      string
+	ShardStackId string
+	ShardOwnedId string
+	BazaarName   string
 }
 
 type AttributeShardRaw struct {
@@ -19,7 +19,6 @@ type AttributeShardRaw struct {
 	Rarity       string   `json:"rarity"`
 	InternalName string   `json:"internalName"`
 	AbilityName  string   `json:"abilityName"`
-	Alignment    string   `json:"alignment"`
 	Family       []string `json:"family"`
 	ShardId      string   `json:"shardId"`
 }
@@ -31,7 +30,7 @@ type AttributeShardsRaw struct {
 }
 
 type FormattedShards struct {
-	Shards             []FormattedShard `json:"shards"`
-	Level              map[string][]int `json:"attribute_levelling"`
-	UnconsumableShards []string         `json:"unconsumable_attributes"`
+	Shards             []FormattedShard
+	Level              map[string][]int
+	UnconsumableShards []string
 }

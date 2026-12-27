@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"strconv"
@@ -35,8 +34,7 @@ type encoderSet struct {
 
 func newEncoderSet(dictID int32, dict []byte) (*encoderSet, error) {
 	// One encoder state per ingest worker. Each state holds about 13 MB of history and match tables per kind, and
-	// these encoders live in the serving process. The legacy import, which runs once and then drops its table,
-	// shares the states and waits for a free one. Encoders are only built when first used.
+	// these encoders live in the serving process. Encoders are only built when first used.
 	options := []zstd.EOption{
 		zstd.WithEncoderLevel(zstd.SpeedBetterCompression), zstd.WithEncoderConcurrency(ingestWorkers),
 		zstd.WithLowerEncoderMem(true),
@@ -55,11 +53,11 @@ var (
 	plainEncoders, _ = newEncoderSet(0, nil)
 	plainDecoder, _  = newDecoder()
 
-	// Newest dictionary per kind, used for writing. Only the parent writes.
+	// Newest dictionary per kind, used for writing.
 	kindEncoders sync.Map // int16 -> *encoderSet
 
-	// Decoders by dictionary id, copied on write. Children load a dictionary the first time they read a blob that
-	// uses it; dictionaries never change once stored.
+	// Decoders by dictionary id, copied on write. A dictionary is loaded the first time a blob that uses it is
+	// read; dictionaries never change once stored.
 	dictDecoders atomic.Pointer[map[int32]*zstd.Decoder]
 	dictLoads    singleflight.Group
 )
@@ -115,7 +113,7 @@ func decoderFor(ctx context.Context, id int32) (*zstd.Decoder, error) {
 
 var decodersMutex sync.Mutex
 
-// newDecoder sizes decoders for a prefork child: few at once, buffers allocated on use, and a cap on what a corrupt
+// newDecoder keeps decoders small: few at once, buffers allocated on use, and a cap on what a corrupt
 // frame can ask for (the biggest stored bundles unpack to a few tens of MB).
 func newDecoder(options ...zstd.DOption) (*zstd.Decoder, error) {
 	options = append([]zstd.DOption{
@@ -150,9 +148,6 @@ func useDict(kind int16, id int32, dict []byte) error {
 	if value, ok := kindEncoders.Load(kind); ok && value.(*encoderSet).dictID == id {
 		return nil
 	}
-	if got, ok := dictID(dict); !ok || got != uint32(id) {
-		return fmt.Errorf("store: dictionary %d has id %d in its header", id, got)
-	}
 	set, err := newEncoderSet(id, dict)
 	if err != nil {
 		return err
@@ -162,14 +157,6 @@ func useDict(kind int16, id int32, dict []byte) error {
 	}
 	kindEncoders.Store(kind, set)
 	return nil
-}
-
-// dictID reads the id from a zstd dictionary header: magic 0xEC30A437, then the id, both little-endian.
-func dictID(dict []byte) (uint32, bool) {
-	if len(dict) < 8 || binary.LittleEndian.Uint32(dict) != 0xEC30A437 {
-		return 0, false
-	}
-	return binary.LittleEndian.Uint32(dict[4:]), true
 }
 
 // loadDicts sets up the newest dictionary of every kind for writing.

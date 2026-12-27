@@ -14,7 +14,6 @@ import (
 )
 
 var skillTables = map[string]map[int]int{
-	"default":        constants.DEFAULT_LEVELLING_XP,
 	"runecrafting":   constants.RUNECRAFTING_XP,
 	"social":         constants.SOCIAL_XP,
 	"dungeoneering":  constants.DUNGEONEERING_XP,
@@ -24,9 +23,9 @@ var skillTables = map[string]map[int]int{
 }
 
 type ExtraSkillData struct {
-	Type    string `json:"type,omitempty"`
-	Texture string `json:"texture,omitempty"`
-	Cap     *int   `json:"cap,omitempty"`
+	Type    string
+	Texture string
+	Cap     *int
 }
 
 func getXpTable(skillType string) map[int]int {
@@ -46,13 +45,6 @@ func getXpTable(skillType string) map[int]int {
 }
 
 func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
-	if extra == nil {
-		extra = &ExtraSkillData{Type: "default"}
-	}
-	if extra.Type == "" {
-		extra.Type = "default"
-	}
-
 	xpTable := getXpTable(extra.Type)
 	if xp < 0 {
 		xp = 0
@@ -96,10 +88,8 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		}
 	}
 
-	// Whether the skill has infinite leveling
 	isInfiniteLevelable := slices.Contains(constants.INFINITE, extra.Type)
 
-	// adds support for infinite leveling
 	if isInfiniteLevelable {
 		maxExperience := utility.GetLastValue(xpTable)
 		uncappedLevel += xpRemaining / maxExperience
@@ -121,11 +111,10 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		level = min(levelCap, uncappedLevel)
 	}
 
-	// the amount of xp needed to reach the next level
 	xpForNext := math.MaxInt32
 	if level < maxLevel {
 		if nextXp, exists := xpTable[level+1]; exists {
-			xpForNext = int(nextXp)
+			xpForNext = nextXp
 		} else {
 			xpForNext = utility.GetLastValue(xpTable)
 		}
@@ -133,7 +122,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		xpForNext = utility.GetLastValue(xpTable)
 	}
 
-	// the fraction of the way toward the next level
 	progress := 0.0
 	if level < maxLevel || isInfiniteLevelable {
 		if xpForNext > 0 {
@@ -141,7 +129,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		}
 	}
 
-	// a floating point value representing the current level
 	levelWithProgress := float64(uncappedLevel) + progress
 	if !isInfiniteLevelable {
 		levelWithProgress = math.Min(levelWithProgress, float64(levelCap))
@@ -153,7 +140,6 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 		unlockableLevelWithProgress = math.Min(float64(uncappedLevel)+progress, float64(maxLevel))
 	}
 
-	// whether the skill is maxed or not
 	maxed := level >= maxLevel
 	if extra.Type == "skyblock_level" {
 		maxed = false
@@ -205,139 +191,6 @@ func GetSkillLevelCaps(userProfile *skycrypttypes.Member, player *skycrypttypes.
 	}
 
 	return caps
-}
-
-func GetSocialSkillExperience(profile *skycrypttypes.Profile) float64 {
-	total := 0.00
-	for _, member := range profile.Members {
-		total += member.PlayerData.Experience.SkillSocial
-	}
-	return total
-}
-
-// GetXpByLevel does same as GetLevelByXp but uses level instead of xp
-func GetXpByLevel(level int, extra *ExtraSkillData) models.Skill {
-	if extra == nil {
-		extra = &ExtraSkillData{Type: "default"}
-	}
-	if extra.Type == "" {
-		extra.Type = "default"
-	}
-
-	xpTable := getXpTable(extra.Type)
-	if level < 0 {
-		level = 0
-	}
-
-	// the level that this player is capped at
-	levelCap := constants.DEFAULT_SKILL_CAPS[extra.Type]
-	if extra.Cap != nil {
-		levelCap = *extra.Cap
-	}
-	if levelCap == 0 {
-		maxKey := 0
-		for key := range xpTable {
-			if key > maxKey {
-				maxKey = key
-			}
-		}
-		levelCap = maxKey
-	}
-
-	// the level ignoring the cap and using only the table
-	uncappedLevel := 0
-
-	// the amount of xp over the amount required for the level
-	xpCurrent := 0
-
-	// like xpCurrent but ignores cap
-	xpRemaining := 0
-
-	for i := 0; i < level; i++ {
-		uncappedLevel++
-		xpRemaining += xpTable[uncappedLevel]
-		if uncappedLevel <= levelCap {
-			xpCurrent = xpRemaining
-		}
-	}
-
-	// Whether the skill has infinite leveling
-	isInfiniteLevelable := slices.Contains(constants.INFINITE, extra.Type)
-
-	// adds support for infinite leveling
-	if isInfiniteLevelable {
-		maxExperience := utility.GetLastValue(xpTable)
-		uncappedLevel += xpRemaining / maxExperience
-		xpRemaining %= maxExperience
-		xpCurrent = xpRemaining
-	}
-
-	// the maximum level that any player can achieve
-	maxLevel := levelCap
-	if isInfiniteLevelable {
-		maxLevel = max(uncappedLevel, levelCap)
-	} else if maxedCap, exists := constants.MaxedSkillCaps[extra.Type]; exists {
-		maxLevel = maxedCap
-	}
-
-	// the amount of xp needed to reach the next level
-	xpForNext := math.MaxInt32
-	if level < maxLevel {
-		if nextXp, exists := xpTable[level+1]; exists {
-			xpForNext = int(nextXp)
-		} else {
-			xpForNext = utility.GetLastValue(xpTable)
-		}
-	} else if isInfiniteLevelable {
-		xpForNext = utility.GetLastValue(xpTable)
-	}
-
-	// the fraction of the way toward the next level
-	progress := 0.0
-	if level < maxLevel || isInfiniteLevelable {
-		if xpForNext > 0 {
-			progress = math.Max(0, math.Min(float64(xpCurrent)/float64(xpForNext), 1))
-		}
-	}
-
-	// a floating point value representing the current level
-	levelWithProgress := float64(uncappedLevel) + progress
-	if !isInfiniteLevelable {
-		levelWithProgress = math.Min(levelWithProgress, float64(levelCap))
-	}
-
-	// a floating point value representing the current level ignoring caps
-	unlockableLevelWithProgress := levelWithProgress
-	if extra.Cap != nil {
-		unlockableLevelWithProgress = math.Min(float64(uncappedLevel)+progress, float64(maxLevel))
-	}
-
-	// whether the skill is maxed or not
-	maxed := level >= maxLevel
-
-	texture := constants.SKILL_ICONS[extra.Type]
-	if extra.Texture != "" {
-		if textureIcon, exists := constants.SKILL_ICONS[extra.Texture]; exists {
-			texture = textureIcon
-		}
-	}
-
-	texture = fmt.Sprintf("%s%s", utility.GetDomain(), texture)
-
-	return models.Skill{
-		XP:                          xpCurrent,
-		Level:                       level,
-		MaxLevel:                    maxLevel,
-		XPCurrent:                   xpCurrent,
-		XPForNext:                   xpForNext,
-		Progress:                    progress,
-		LevelCap:                    levelCap,
-		UncappedLevel:               uncappedLevel,
-		LevelWithProgress:           levelWithProgress,
-		UnlockableLevelWithProgress: unlockableLevelWithProgress,
-		Maxed:                       maxed,
-		Texture:                     texture,
-	}
 }
 
 func GetSkillExperience(skill string, level int) int {

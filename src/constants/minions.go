@@ -1,7 +1,5 @@
 package constants
 
-var MINION_TYPES = []string{"farming", "mining", "combat", "foraging", "fishing"}
-
 var MINION_SLOTS = map[int]int{
 	0:   5,
 	5:   6,
@@ -126,5 +124,3 @@ var MINION_CATEGORY_ICONS = map[string]string{
 	"foraging": "/api/item/JUNGLE_SAPLING",
 	"fishing":  "/api/item/FISHING_ROD",
 }
-
-const MinionsMaxSlots = 26

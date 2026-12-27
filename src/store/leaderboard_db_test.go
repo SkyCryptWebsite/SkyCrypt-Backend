@@ -163,20 +163,6 @@ func TestLeaderboardsRankEveryStat(t *testing.T) {
 		t.Errorf("kills aren't hideable, so alice's are gone with them: %v", got)
 	}
 
-	// Hiding a player takes them off, unhiding brings them back.
-	if err := HidePlayer(ctx, bob, "test"); err != nil {
-		t.Fatal(err)
-	}
-	if got := rankedUUIDs(board(t, ctx, "skill:farming", "all")); !equal(got, []string{alice}) {
-		t.Errorf("after hiding bob: %v", got)
-	}
-	if err := UnhidePlayer(ctx, bob); err != nil {
-		t.Fatal(err)
-	}
-	if got := rankedUUIDs(board(t, ctx, "skill:farming", "all")); !equal(got, []string{bob, alice}) {
-		t.Errorf("after unhiding bob: %v", got)
-	}
-
 	// Alice deletes her ironman profile.
 	left := `{"success":true,"profiles":[` +
 		profileJSON(coop, "Apple", "", true, map[string]string{alice: bigMember, bob: smallMember}) + `]}`
@@ -356,10 +342,11 @@ func TestLostBoardsAreFoundAndRebuilt(t *testing.T) {
 	}
 
 	// Boards that are empty because everyone left them aren't lost.
-	for _, player := range []string{alice, bob} {
-		if err := HidePlayer(ctx, player, ""); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := postgres().Exec(ctx, `UPDATE profile_members SET removed_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcileMembers(ctx, `true`); err != nil {
+		t.Fatal(err)
 	}
 	for _, name := range lost() {
 		if name == wheat {

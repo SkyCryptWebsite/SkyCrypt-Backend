@@ -187,12 +187,7 @@ func gameStageRank(stage string) int {
 }
 
 func rarityRank(rarity string) int {
-	rank := utility.IndexOf(constants.RARITIES, strings.ToLower(rarity))
-	if rank < 0 {
-		return -1
-	}
-
-	return rank
+	return utility.IndexOf(constants.RARITIES, strings.ToLower(rarity))
 }
 
 func betterArmorPiece(left, right skillOwnedItem) bool {

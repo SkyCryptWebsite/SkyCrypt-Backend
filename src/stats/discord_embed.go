@@ -3,18 +3,10 @@ package stats
 import (
 	"math"
 	"skycrypt/src/models"
+	"skycrypt/src/utility"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
-
-func RoundToOneDecimal(value float64) float64 {
-	rounded := math.Round(value*10) / 10
-	if rounded == math.Floor(rounded) {
-		return math.Floor(rounded)
-	}
-
-	return rounded
-}
 
 func getSkillsForEmbed(skills *models.Skills) models.EmbedDataSkills {
 	output := models.EmbedDataSkills{
@@ -73,8 +65,8 @@ func GetEmbedData(mowojang *models.MowojangResponse, player *skycrypttypes.Playe
 	bank += userProfile.Profile.BankAccount
 
 	formattedNetworth := models.EmbedNetworth{
-		Normal:      RoundToOneDecimal(networth["normal"]),
-		NonCosmetic: RoundToOneDecimal(networth["nonCosmetic"]),
+		Normal:      utility.RoundFloat(networth["normal"], 1),
+		NonCosmetic: utility.RoundFloat(networth["nonCosmetic"], 1),
 	}
 
 	return &models.EmbedData{
@@ -88,8 +80,8 @@ func GetEmbedData(mowojang *models.MowojangResponse, player *skycrypttypes.Playe
 		SkyBlockLevel:   GetSkyBlockLevel(userProfile).LevelWithProgress,
 		Skills:          getSkillsForEmbed(skills),
 		Networth:        formattedNetworth,
-		Purse:           RoundToOneDecimal(userProfile.Currencies.CoinPurse),
-		Bank:            RoundToOneDecimal(bank),
+		Purse:           utility.RoundFloat(userProfile.Currencies.CoinPurse, 1),
+		Bank:            utility.RoundFloat(bank, 1),
 		Dungeons:        getDungeonsForEmbed(dungeons),
 		Slayers:         getSlayersForEmbed(slayers),
 	}

@@ -99,11 +99,7 @@ func runArchive() {
 }
 
 func nextArchiveRows(ctx context.Context, after archiveRow) ([]archiveRow, error) {
-	pool := postgres()
-	if pool == nil {
-		return nil, errors.New("store: Postgres is unavailable")
-	}
-	rows, err := pool.Query(ctx, `SELECT profile_id, kind FROM blobs
+	rows, err := postgres().Query(ctx, `SELECT profile_id, kind FROM blobs
 		WHERE (profile_id, kind) > ($1, $2) AND level < $3 AND bytes > 0 AND fetched_at < now() - make_interval(secs => $4)
 		ORDER BY profile_id, kind LIMIT $5`, after.profileID, after.kind, archiveLevel, archiveMinAge.Seconds(), archiveBatch)
 	if err != nil {
@@ -129,13 +125,9 @@ type archiveDict struct {
 // writeArchiveDict puts the newest dictionary of kind where the zstd command can read it. It returns a zero
 // archiveDict when kind has none yet.
 func writeArchiveDict(ctx context.Context, dir string, kind int16) (archiveDict, error) {
-	pool := postgres()
-	if pool == nil {
-		return archiveDict{}, errors.New("store: Postgres is unavailable")
-	}
 	var dict archiveDict
 	var data []byte
-	err := pool.QueryRow(ctx, `SELECT id, data FROM codec_dicts WHERE kind = $1 ORDER BY id DESC LIMIT 1`, kind).Scan(&dict.id, &data)
+	err := postgres().QueryRow(ctx, `SELECT id, data FROM codec_dicts WHERE kind = $1 ORDER BY id DESC LIMIT 1`, kind).Scan(&dict.id, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return archiveDict{}, nil
 	}
@@ -183,12 +175,8 @@ func archiveBlob(ctx context.Context, row archiveRow, dicts map[int16]archiveDic
 	var codec int32
 	var hash int64
 	var data []byte
-	pool := postgres()
-	if pool == nil {
-		return errors.New("store: Postgres is unavailable")
-	}
 	// The level check skips a row another worker finished after this batch was listed.
-	err := pool.QueryRow(ctx, `SELECT codec, hash, data FROM blobs WHERE profile_id = $1 AND kind = $2 AND level < $3`,
+	err := postgres().QueryRow(ctx, `SELECT codec, hash, data FROM blobs WHERE profile_id = $1 AND kind = $2 AND level < $3`,
 		row.profileID, row.kind, archiveLevel).Scan(&codec, &hash, &data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -216,7 +204,7 @@ func archiveBlob(ctx context.Context, row archiveRow, dicts map[int16]archiveDic
 	}
 
 	// The hash check leaves a blob alone if ingest replaced it meanwhile.
-	_, err = pool.Exec(ctx, `UPDATE blobs SET codec = $3, data = $4, bytes = $5, level = $6
+	_, err = postgres().Exec(ctx, `UPDATE blobs SET codec = $3, data = $4, bytes = $5, level = $6
 		WHERE profile_id = $1 AND kind = $2 AND hash = $7`,
 		row.profileID, row.kind, dict.id, compressed, len(compressed), archiveLevel, hash)
 	return err

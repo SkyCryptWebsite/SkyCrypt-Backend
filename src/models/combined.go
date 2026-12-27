@@ -1,6 +1,5 @@
 package models
 
-// Inventory    []StrippedItem   `json:"inventory,omitempty"`
 type CombinedOutput struct {
 	Gear        *Gear                       `json:"gear,omitempty"`
 	Loadouts    LoadoutsOutput              `json:"loadouts"`

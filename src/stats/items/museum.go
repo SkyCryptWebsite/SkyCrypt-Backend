@@ -18,7 +18,6 @@ import (
 func decodeMuseumEntries(entries []skycrypttypes.MuseumItem) []*models.DecodedInventory {
 	decoded := make([]*models.DecodedInventory, len(entries))
 	var group errgroup.Group
-	// GOMAXPROCS, not NumCPU: prefork children run with GOMAXPROCS(1), where more goroutines add nothing.
 	group.SetLimit(runtime.GOMAXPROCS(0))
 	for i := range entries {
 		group.Go(func() error {
@@ -166,13 +165,8 @@ func markChildrenAsDonated(children string, output *map[string]models.ProcessedM
 }
 
 func getCategoryItems(category string, output map[string]models.ProcessedMuseumItem) []string {
-	categoryList := constants.Museum().Categories[category]
-	if categoryList == nil {
-		return []string{}
-	}
-
 	var result []string
-	for _, item := range categoryList {
+	for _, item := range constants.Museum().Categories[category] {
 		if _, exists := output[item]; exists {
 			result = append(result, item)
 		}
@@ -337,7 +331,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 
 	output := make([]models.ProcessedItem, 6*9)
 	for _, item := range constants.MUSEUM_INVENTORY {
-		// Setup the frame for the museum
 		itemSlot := formatMuseumItemProgress(&item, museumItems)
 		itemSlot.Texture = fmt.Sprintf("%s%s", utility.GetDomain(), itemSlot.Texture)
 
@@ -352,24 +345,20 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 			pages++
 		}
 
-		// Reserve space for items in the slot
-		itemSlot.ProcessedItem.ContainsItems = make([]models.ProcessedItem, pages*54)
+		itemSlot.ContainsItems = make([]models.ProcessedItem, pages*54)
 
 		for page := range pages {
-			// CATEGORIES
 			for index, slot := range constants.MUSEUM_INVENTORY_ITEM_SLOTS {
 				slotIndex := index + page*len(constants.MUSEUM_INVENTORY_ITEM_SLOTS)
-				// SPECIAL ITEMS CATEGORY
 				if itemSlot.InventoryType == "special" {
 					if slotIndex >= len(museumItems.SpecialItems) {
 						continue
 					}
 
-					itemSlot.ProcessedItem.ContainsItems[slot+page*54] = museumItems.SpecialItems[slotIndex].Items[0]
+					itemSlot.ContainsItems[slot+page*54] = museumItems.SpecialItems[slotIndex].Items[0]
 					continue
 				}
 
-				// OTHER CATEGORIES
 				categoryItemsAmount := getMuseumSectionAmount(museumItems, itemSlot.InventoryType)
 				if slotIndex >= categoryItemsAmount {
 					continue
@@ -387,7 +376,6 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 
 				museumItem := museumItems.Items[itemId]
 
-				// MISSING ITEM
 				if museumItem.SkyblockID == "" || museumItem.Missing {
 					var itemData models.ProcessedItem
 					if _, isArmorSet := constants.Museum().ArmorSets[itemId]; isArmorSet {
@@ -403,11 +391,10 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					}
 
 					itemData.DisplayName = utility.TitleCase(itemName)
-					itemSlot.ProcessedItem.ContainsItems[slot+page*54] = itemData
+					itemSlot.ContainsItems[slot+page*54] = itemData
 					continue
 				}
 
-				// DONATED HIGHER TIER
 				if museumItem.DonatedAsAChild {
 					itemData := constants.MUSEUM_INVENTORY_HIGHER_TIER_DONATED_TEMPLATE
 					itemData.Texture = fmt.Sprintf("%s%s", utility.GetDomain(), itemData.Texture)
@@ -418,17 +405,16 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					}
 
 					itemData.DisplayName = utility.TitleCase(itemName)
-					itemSlot.ProcessedItem.ContainsItems[slot+page*54] = itemData
+					itemSlot.ContainsItems[slot+page*54] = itemData
 					continue
 				}
 
-				// NORMAL ITEM
 				itemData := museumItem.Items[0]
 				if len(museumItem.Items) > 1 {
 					itemData.ContainsItems = museumItem.Items
 				}
 
-				itemSlot.ProcessedItem.ContainsItems[slot+page*54] = itemData
+				itemSlot.ContainsItems[slot+page*54] = itemData
 
 			}
 		}

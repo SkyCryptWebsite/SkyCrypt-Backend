@@ -10,14 +10,14 @@ import (
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
 	"strings"
-	"time"
 
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
 )
 
 func ProcessItems(items []*skycrypttypes.Item, source string, enabledPacks ...[]string) []models.ProcessedItem {
-	return ProcessItemsWithNEUCacheAndStats(items, source, map[string]models.NEUItem{}, nil, enabledPacks...)
+	return ProcessItemsWithNEUCache(items, source, map[string]models.NEUItem{}, enabledPacks...)
 }
 
 // newItemBatchProcessor processes several item lists, such as one per museum entry, with one NEU cache and texture
@@ -27,34 +27,23 @@ func newItemBatchProcessor(source string, enabledPacks ...[]string) func([]*skyc
 	textureCtx := lib.NewTextureApplyContext(enabledPacks...)
 	textureCtx.DisableRuntimeRender = true
 	return func(items []*skycrypttypes.Item) []models.ProcessedItem {
-		return processItemsWithStats(items, source, neuItemCache, nil, textureCtx, 0)
+		return processItems(items, source, neuItemCache, textureCtx)
 	}
 }
 
 func ProcessItemsWithNEUCache(items []*skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, enabledPacks ...[]string) []models.ProcessedItem {
-	return ProcessItemsWithNEUCacheAndStats(items, source, neuItemCache, nil, enabledPacks...)
-}
-
-func ProcessItemsWithNEUCacheAndStats(items []*skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, itemStats *ItemProcessingStats, enabledPacks ...[]string) []models.ProcessedItem {
 	if neuItemCache == nil {
 		neuItemCache = map[string]models.NEUItem{}
 	}
-	if itemStats != nil {
-		itemStats.ensure()
-	}
 	textureCtx := lib.NewTextureApplyContext(enabledPacks...)
 	textureCtx.DisableRuntimeRender = true
-	processedItems := processItemsWithStats(items, source, neuItemCache, itemStats, textureCtx, 0)
-	if itemStats != nil {
-		itemStats.recordTextureApplyStats(textureCtx.Stats)
-	}
-	return processedItems
+	return processItems(items, source, neuItemCache, textureCtx)
 }
 
-func processItemsWithStats(items []*skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, itemStats *ItemProcessingStats, textureCtx lib.TextureApplyContext, depth int) []models.ProcessedItem {
+func processItems(items []*skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, textureCtx lib.TextureApplyContext) []models.ProcessedItem {
 	processedItems := make([]models.ProcessedItem, 0, len(items))
 	for _, item := range items {
-		processedItem := processItemWithStats(item, source, neuItemCache, itemStats, textureCtx, depth)
+		processedItem := processItem(item, source, neuItemCache, textureCtx)
 		processedItem.ItemIndex = len(processedItems)
 
 		processedItems = append(processedItems, processedItem)
@@ -63,23 +52,9 @@ func processItemsWithStats(items []*skycrypttypes.Item, source string, neuItemCa
 	return processedItems
 }
 
-func ProcessItem(item *skycrypttypes.Item, source string, enabledPacks ...[]string) models.ProcessedItem {
-	textureCtx := lib.NewTextureApplyContext(enabledPacks...)
-	textureCtx.DisableRuntimeRender = true
-	return processItemWithStats(item, source, map[string]models.NEUItem{}, nil, textureCtx, 0)
-}
-
-func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, itemStats *ItemProcessingStats, textureCtx lib.TextureApplyContext, depth int) models.ProcessedItem {
+func processItem(item *skycrypttypes.Item, source string, neuItemCache map[string]models.NEUItem, textureCtx lib.TextureApplyContext) models.ProcessedItem {
 	if item == nil || item.Tag == nil {
 		return models.ProcessedItem{}
-	}
-	recordStats := itemStats != nil
-	if recordStats {
-		itemStats.recordItemStart(source, item, depth)
-		itemStart := time.Now()
-		defer func() {
-			itemStats.recordItemDuration(source, item, depth, time.Since(itemStart))
-		}()
 	}
 
 	processedItem := models.ProcessedItem{
@@ -89,22 +64,11 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 		Source:      source,
 	}
 
-	var stageStart time.Time
-
-	if recordStats {
-		stageStart = time.Now()
-	}
 	itemType := ParseItemTypeFromLore(processedItem.Lore, *item)
-	if recordStats {
-		itemStats.recordStageDuration(itemProcessingStageTypeParse, time.Since(stageStart))
-	}
 	processedItem.Rarity = itemType.Rarity
 	processedItem.Categories = itemType.Categories
 
 	if item.Tag.ExtraAttributes != nil {
-		if recordStats {
-			stageStart = time.Now()
-		}
 		processedItem.Recombobulated = item.Tag.ExtraAttributes.Recombobulated == 1
 		if processedItem.Recombobulated {
 			processedItem.Lore = append(slices.Clip(processedItem.Lore), "§8(Recombobulated)")
@@ -114,14 +78,12 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			processedItem.Shiny = len(item.Tag.ExtraAttributes.Enchantments) > 0
 		}
 
-		// Hex color
 		leather := item.ID != nil && *item.ID >= 298 && *item.ID <= 301
 		color := armorColor(item.Tag.Display.Color, leather, item.Tag.ExtraAttributes.DyeItem, item.Tag.ExtraAttributes.Id, utility.IsArmorHexColorsEnabled())
 		if color != "" && !slices.Contains(constants.BLACKLISTED_HEX_ARMOR_PIECES, item.Tag.ExtraAttributes.Id) {
 			processedItem.Lore = append(processedItem.Lore, "", "§7Color: "+color)
 		}
 
-		// Timestamps
 		if item.Tag.ExtraAttributes.Timestamp != nil {
 			var timestampStr string
 			switch timestamp := item.Tag.ExtraAttributes.Timestamp.(type) {
@@ -145,7 +107,6 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			}
 		}
 
-		// Gemstones
 		if item.Tag.ExtraAttributes.Gems != nil {
 			gems := ParseItemGems(item.Tag.ExtraAttributes.Gems, itemType.Rarity)
 			if len(gems) > 0 {
@@ -156,7 +117,6 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			}
 		}
 
-		// Levelable enchantments
 		if item.Tag.ExtraAttributes.HecatombSRuns != 0 {
 			AddLevelableEnchantmentsToLore(item.Tag.ExtraAttributes.HecatombSRuns, constants.ENCHANTMENT_LADDERS["hecatomb_s_runs"], &processedItem.Lore)
 		}
@@ -176,18 +136,8 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 		if item.Tag.ExtraAttributes.CompactBlocks != 0 {
 			AddLevelableEnchantmentsToLore(item.Tag.ExtraAttributes.CompactBlocks, constants.ENCHANTMENT_LADDERS["compact_blocks"], &processedItem.Lore)
 		}
-		if recordStats {
-			itemStats.recordStageDuration(itemProcessingStageExtra, time.Since(stageStart))
-		}
 
-		if recordStats {
-			stageStart = time.Now()
-		}
-		wiki, ok, wikiCacheHit := getNEUItemWiki(item.Tag.ExtraAttributes.Id, neuItemCache)
-		if recordStats {
-			itemStats.recordNEUWikiLookup(wikiCacheHit, time.Since(stageStart))
-		}
-		if ok {
+		if wiki, ok := getNEUItemWiki(item.Tag.ExtraAttributes.Id, neuItemCache); ok {
 			processedItem.Wiki = selectWikiLink(wiki)
 		}
 	}
@@ -218,9 +168,6 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 	}
 
 	if processedItem.Texture == "" {
-		if recordStats {
-			stageStart = time.Now()
-		}
 		numericId := 0
 		if item.ID != nil {
 			numericId = *item.ID
@@ -231,8 +178,7 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 			damage = *item.Damage
 		}
 
-		itemId := constants.GetVanillaItemId(constants.ItemModel{
-			// ItemId:     item.Tag.ItemModel,
+		itemId := mbr.GetVanillaItemId(mbr.ItemModel{
 			NumericId:  numericId,
 			ItemDamage: damage,
 		})
@@ -293,18 +239,12 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 		if processedItem.Texture == "" && textureIdentifier == "" {
 			textureIdentifier = strings.TrimSpace(itemId)
 		}
-		if recordStats {
-			itemStats.recordStageDuration(itemProcessingStageTextureInput, time.Since(stageStart))
-		}
 		if processedItem.Texture == "" && textureIdentifier != "" {
 			processedItem.Texture = fmt.Sprintf("%s/api/item/%s", utility.GetDomain(), textureIdentifier)
 		}
 	}
 
 	if item.ContainsItems != nil {
-		if recordStats {
-			stageStart = time.Now()
-		}
 		containerValue := 0.0
 		for _, containedItem := range item.ContainsItems {
 			if containedItem != nil && containedItem.Price > 0 {
@@ -315,27 +255,12 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 		if containerValue > 0 {
 			processedItem.Lore = append(processedItem.Lore, "", fmt.Sprintf("§7Container Value: §6%s Coins §7(§6%s§7)", utility.AddCommas(int(containerValue)), utility.FormatNumber(containerValue)))
 		}
-		if recordStats {
-			itemStats.recordStageDuration(itemProcessingStageValueLore, time.Since(stageStart))
-		}
 
-		if recordStats {
-			stageStart = time.Now()
-		}
-		processedItem.ContainsItems = processItemsWithStats(item.ContainsItems, source, neuItemCache, itemStats, textureCtx, depth+1)
-		if recordStats {
-			itemStats.recordStageDuration(itemProcessingStageNested, time.Since(stageStart))
-		}
+		processedItem.ContainsItems = processItems(item.ContainsItems, source, neuItemCache, textureCtx)
 	}
 
 	if item.Price > 0 {
-		if recordStats {
-			stageStart = time.Now()
-		}
 		processedItem.Lore = append(processedItem.Lore, "", fmt.Sprintf("§7Item Value: §6%s Coins §7(§6%s§7)", utility.AddCommas(int(item.Price)), utility.FormatNumber(item.Price)))
-		if recordStats {
-			itemStats.recordStageDuration(itemProcessingStageValueLore, time.Since(stageStart))
-		}
 	}
 
 	// TODO: add cake bag & legacy backpack support
@@ -364,16 +289,16 @@ func isProcessedSkullItem(item *skycrypttypes.Item, numericID int, itemModel str
 	}
 }
 
-func getNEUItemWiki(itemID string, neuItemCache map[string]models.NEUItem) ([]string, bool, bool) {
+func getNEUItemWiki(itemID string, neuItemCache map[string]models.NEUItem) ([]string, bool) {
 	if itemID == "" {
-		return nil, false, false
+		return nil, false
 	}
 	if NEUItem, ok := neuItemCache[itemID]; ok {
-		return NEUItem.Wiki, len(NEUItem.Wiki) > 0, true
+		return NEUItem.Wiki, len(NEUItem.Wiki) > 0
 	}
 	wiki, ok := notenoughupdates.GetItemWiki(itemID)
 	neuItemCache[itemID] = models.NEUItem{Wiki: wiki}
-	return wiki, ok && len(wiki) > 0, false
+	return wiki, ok && len(wiki) > 0
 }
 
 func selectWikiLink(wiki []string) *string {

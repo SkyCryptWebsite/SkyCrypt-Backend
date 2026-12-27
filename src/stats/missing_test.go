@@ -6,28 +6,21 @@ import (
 	"testing"
 )
 
-func TestOwnedAccessoriesMatchesHasAccessory(t *testing.T) {
-	accessories := []models.InsertAccessory{
-		{Id: "WOLF_TALISMAN", Rarity: "common"},
-		{Id: "WOLF_RING", Rarity: "rare"},
-		{Id: "WOLF_RING", Rarity: "uncommon"},
-		{Id: "HEGEMONY_ARTIFACT", Rarity: "mythic"},
-		{Id: "POWER_RELIC", Rarity: "legendary"},
-	}
-	accessories[1].Recombobulated = true
-	accessories[3].Recombobulated = true
-	owned := ownedAccessories(accessories)
+func TestOwnedAccessoriesIgnoresRecombobulation(t *testing.T) {
+	recombobulated := models.InsertAccessory{Id: "WOLF_RING", Rarity: "rare"}
+	recombobulated.Recombobulated = true
+	owned := ownedAccessories([]models.InsertAccessory{recombobulated, {Id: "WOLF_RING", Rarity: "common"}})
 
-	ids := []string{"WOLF_TALISMAN", "WOLF_RING", "HEGEMONY_ARTIFACT", "POWER_RELIC", "MISSING_ONE"}
-	for _, id := range ids {
-		for _, rarity := range append([]string{""}, constants.RARITIES...) {
-			for _, ignore := range []bool{true, false} {
-				want := hasAccessory(&accessories, id, rarity, ignore)
-				if got := owned.has(id, rarity, ignore); got != want {
-					t.Errorf("%s %q ignore=%v: got %v, want %v", id, rarity, ignore, got, want)
-				}
-			}
+	for _, rarity := range []string{"common", "uncommon"} {
+		if !owned.has("WOLF_RING", rarity, false) {
+			t.Errorf("a recombobulated rare ring does not count as %s", rarity)
 		}
+	}
+	if owned.has("WOLF_RING", "rare", false) || !owned.has("WOLF_RING", "rare", true) {
+		t.Error("a recombobulated rare ring must count as rare only when rarity is ignored")
+	}
+	if owned.has("MISSING_ONE", "common", true) {
+		t.Error("an accessory the player does not own counts as owned")
 	}
 }
 
@@ -47,7 +40,7 @@ func TestGetMissingListsUnownedAccessories(t *testing.T) {
 		{Id: "WOLF_RING", Rarity: "rare"},
 		{Id: "FEATHER_TALISMAN", Rarity: "common"},
 	}
-	output := getMissing(&owned, nil)
+	output := getMissing(&owned)
 
 	var ids []string
 	for _, item := range append(output.Upgrades, output.Other...) {

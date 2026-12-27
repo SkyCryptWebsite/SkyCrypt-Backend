@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"image"
+	"image/png"
 	"math"
 	"math/rand"
 	"testing"
+
+	"skycrypt/src/constants"
 )
 
 func TestRenderRejectsUnknownTextures(t *testing.T) {
@@ -25,6 +28,35 @@ func TestRenderRejectsUnknownTextures(t *testing.T) {
 	for name, render := range cases {
 		if err := render(); !errors.Is(err, ErrTextureNotFound) {
 			t.Errorf("%s: err = %v, want ErrTextureNotFound", name, err)
+		}
+	}
+}
+
+func TestTintedRenders(t *testing.T) {
+	t.Chdir("../..")
+	for name, render := range map[string]func(string) ([]byte, error){
+		"potion": func(color string) ([]byte, error) { return RenderPotion("splash", color) },
+		"armor":  func(color string) ([]byte, error) { return RenderArmor(constants.ARMOR_TYPES[0], color) },
+	} {
+		body, err := render("ff0000")
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		red := 0
+		for i := range 256 {
+			if r, g, b, _ := img.At(i%16, i/16).RGBA(); r > 0 && g == 0 && b == 0 {
+				red++
+			}
+		}
+		if red == 0 || img.Bounds().Dx() != 16 {
+			t.Errorf("%s: %d red pixels in a %v image", name, red, img.Bounds())
+		}
+		if upper, _ := render("FF0000"); !bytes.Equal(body, upper) {
+			t.Errorf("%s: the case of the colour changes the image", name)
 		}
 	}
 }

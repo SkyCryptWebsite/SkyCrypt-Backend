@@ -90,12 +90,8 @@ func GetMinions(profile *skycrypttypes.Profile) *models.MinionsOutput {
 
 	for categoryId, categoryData := range constants.MINIONS {
 		category := models.MinionCategory{
-			Minions:      []models.Minion{},
-			Texture:      fmt.Sprintf("%s%s", utility.GetDomain(), constants.MINION_CATEGORY_ICONS[categoryId]),
-			TotalMinions: 0,
-			MaxedMinions: 0,
-			TotalTiers:   0,
-			MaxedTiers:   0,
+			Minions: []models.Minion{},
+			Texture: fmt.Sprintf("%s%s", utility.GetDomain(), constants.MINION_CATEGORY_ICONS[categoryId]),
 		}
 
 		totalTiers := 0

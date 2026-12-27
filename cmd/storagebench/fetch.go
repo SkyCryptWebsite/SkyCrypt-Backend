@@ -17,7 +17,7 @@ import (
 
 // fetchSample downloads raw Hypixel responses into dir: the seed players, every coop member of their profiles, and
 // the members of the seeds' guilds, up to limit players. Each player gets player.json and profiles.json, and each
-// profile gets museum and garden bodies. Players already on disk are skipped, so a stopped run can resume.
+// profile gets its museum body. Players already on disk are skipped, so a stopped run can resume.
 func fetchSample(ctx context.Context, dir string, seeds []string, limit int) error {
 	key := strings.TrimSpace(os.Getenv("HYPIXEL_API_KEY"))
 	if key == "" {
@@ -97,9 +97,6 @@ func fetchSample(ctx context.Context, dir string, seeds []string, limit int) err
 			if err := client.save(ctx, "/v2/skyblock/museum", query, filepath.Join(profileDir, "museum.json")); err != nil {
 				fmt.Printf("museum %s: %v\n", profile.ProfileID, err)
 			}
-			if err := client.save(ctx, "/v2/skyblock/garden", query, filepath.Join(profileDir, "garden.json")); err != nil {
-				fmt.Printf("garden %s: %v\n", profile.ProfileID, err)
-			}
 		}
 
 		// Guild members widen the sample from the top players to ordinary ones.
@@ -122,17 +119,6 @@ func fetchSample(ctx context.Context, dir string, seeds []string, limit int) err
 		}
 
 		fmt.Printf("[%d/%d] %s: %d profiles\n", len(seen), limit, uuid, len(profiles.Profiles))
-	}
-
-	// A second copy of the seeds' profiles shows whether Hypixel's gzip output is stable between fetches.
-	for _, uuid := range queue[:seedCount] {
-		path := filepath.Join(dir, "players", uuid, "profiles.again.json")
-		if _, err := os.Stat(path); err == nil {
-			continue
-		}
-		if err := client.save(ctx, "/v2/skyblock/profiles", url.Values{"uuid": {uuid}}, path); err != nil {
-			fmt.Printf("profiles again %s: %v\n", uuid, err)
-		}
 	}
 
 	return nil

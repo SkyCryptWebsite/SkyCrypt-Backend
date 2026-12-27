@@ -1,7 +1,6 @@
 package stats
 
 import (
-	"bytes"
 	"encoding/base64"
 	notenoughupdates "skycrypt/src/NotEnoughUpdates"
 	"skycrypt/src/constants"
@@ -9,9 +8,7 @@ import (
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
 	"strconv"
-	"strings"
 	"testing"
-	"time"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 )
@@ -161,7 +158,7 @@ func TestProcessItemsUsesItemEndpointForSkullWithoutUsableTexture(t *testing.T) 
 	textureCtx := lib.NewTextureApplyContext([]string{})
 	textureCtx.DisableRuntimeRender = true
 
-	processed := processItemsWithStats([]*skycrypttypes.Item{head}, "inventory", map[string]models.NEUItem{}, nil, textureCtx, 0)
+	processed := processItems([]*skycrypttypes.Item{head}, "inventory", map[string]models.NEUItem{}, textureCtx)
 	want := testDomain() + "/api/item/PROCESS_SKULL_NO_TEXTURE"
 	if len(processed) != 1 || processed[0].Texture != want {
 		t.Fatalf("skull texture = %q, want %q", processed[0].Texture, want)
@@ -197,84 +194,20 @@ func TestProcessItemsNestedSkullReusesTextureContext(t *testing.T) {
 		},
 	}
 	parent.ContainsItems = []*skycrypttypes.Item{nestedHead}
+	renderAttempts := 0
 	textureCtx := lib.NewTextureApplyContext([]string{})
 	textureCtx.DisableRuntimeRender = true
+	textureCtx.RenderAttempts = &renderAttempts
 
-	processed := processItemsWithStats([]*skycrypttypes.Item{parent}, "inventory", map[string]models.NEUItem{}, nil, textureCtx, 0)
+	processed := processItems([]*skycrypttypes.Item{parent}, "inventory", map[string]models.NEUItem{}, textureCtx)
 	if len(processed) != 1 || len(processed[0].ContainsItems) != 1 {
 		t.Fatalf("processed nested output lengths = %d/%d, want 1/1", len(processed), len(processed[0].ContainsItems))
 	}
 	if got, want := processed[0].ContainsItems[0].Texture, testDomain()+"/api/head/nested-skull-hash"; got != want {
 		t.Fatalf("nested skull texture = %q, want %q", got, want)
 	}
-	if textureCtx.Stats.Total != 1 {
-		t.Fatalf("texture applications = %d, want 1 for only the nested skull", textureCtx.Stats.Total)
-	}
-	if textureCtx.Stats.RenderAttempts != 0 {
-		t.Fatalf("nested profile processing attempted %d runtime renders", textureCtx.Stats.RenderAttempts)
-	}
-}
-
-func TestProcessItemsWithStatsCountsNestedItemsAndTextures(t *testing.T) {
-	parent := testItem(1, "PARENT_STATS")
-	parent.ContainsItems = []*skycrypttypes.Item{testItem(1, "NESTED_STATS")}
-	itemStats := NewItemProcessingStats("test", "uuid", "profile", nil)
-	processed := ProcessItemsWithNEUCacheAndStats([]*skycrypttypes.Item{parent}, "inventory", map[string]models.NEUItem{}, itemStats)
-
-	if len(processed) != 1 || len(processed[0].ContainsItems) != 1 {
-		t.Fatalf("processed nested output lengths = %d/%d, want 1/1", len(processed), len(processed[0].ContainsItems))
-	}
-	if itemStats.TotalItems != 2 || itemStats.TopLevelItems != 1 || itemStats.NestedItems != 1 || itemStats.ContainerItems != 1 {
-		t.Fatalf(
-			"item counts total/top/nested/containers = %d/%d/%d/%d, want 2/1/1/1",
-			itemStats.TotalItems,
-			itemStats.TopLevelItems,
-			itemStats.NestedItems,
-			itemStats.ContainerItems,
-		)
-	}
-}
-
-func TestProcessItemsWithStatsTracksNEUWikiRouteCache(t *testing.T) {
-	items := []*skycrypttypes.Item{
-		testItem(1, "WIKI_STATS_MISSING_ITEM"),
-		testItem(1, "WIKI_STATS_MISSING_ITEM"),
-	}
-	itemStats := NewItemProcessingStats("test", "uuid", "profile", nil)
-	ProcessItemsWithNEUCacheAndStats(items, "inventory", map[string]models.NEUItem{}, itemStats)
-
-	if itemStats.NEUWikiCacheMisses != 1 || itemStats.NEUWikiCacheHits != 1 {
-		t.Fatalf("wiki cache misses/hits = %d/%d, want 1/1", itemStats.NEUWikiCacheMisses, itemStats.NEUWikiCacheHits)
-	}
-	if itemStats.NEUWikiDuration <= 0 {
-		t.Fatal("NEU wiki duration was not recorded")
-	}
-}
-
-func TestItemProcessingDebugSummaryEnvGate(t *testing.T) {
-	itemStats := NewItemProcessingStats("test", "uuid", "profile", nil)
-	itemStats.TotalItems = 1
-
-	t.Setenv("ITEM_PROCESSING_DEBUG", "off")
-	var disabled bytes.Buffer
-	if itemStats.WriteDebugSummary(&disabled, time.Second) {
-		t.Fatal("WriteDebugSummary returned true with debug disabled")
-	}
-	if disabled.Len() != 0 {
-		t.Fatalf("disabled debug output = %q, want empty", disabled.String())
-	}
-
-	t.Setenv("ITEM_PROCESSING_DEBUG", "summary")
-	t.Setenv("ITEM_PROCESSING_DEBUG_SLOW_MS", "0")
-	var enabled bytes.Buffer
-	if !itemStats.WriteDebugSummary(&enabled, time.Millisecond) {
-		t.Fatal("WriteDebugSummary returned false with debug enabled")
-	}
-	if !strings.Contains(enabled.String(), "[ITEM_PROCESSING_DEBUG]") {
-		t.Fatalf("enabled debug output = %q, want item processing tag", enabled.String())
-	}
-	if !strings.Contains(enabled.String(), "runtime_render_attempts=0") {
-		t.Fatalf("enabled debug output = %q, want runtime render counter", enabled.String())
+	if renderAttempts != 0 {
+		t.Fatalf("nested profile processing attempted %d runtime renders", renderAttempts)
 	}
 }
 
@@ -305,18 +238,20 @@ func BenchmarkProcessItemsSkullMisses_1600Items(b *testing.B) {
 		}
 		items[index] = item
 	}
+	renderAttempts := 0
 	textureCtx := lib.NewTextureApplyContext([]string{})
 	textureCtx.DisableRuntimeRender = true
+	textureCtx.RenderAttempts = &renderAttempts
 
 	b.ReportAllocs()
 	b.ResetTimer()
 	for iteration := 0; iteration < b.N; iteration++ {
-		processed := processItemsWithStats(items, "inventory", map[string]models.NEUItem{}, nil, textureCtx, 0)
+		processed := processItems(items, "inventory", map[string]models.NEUItem{}, textureCtx)
 		if len(processed) != len(items) {
 			b.Fatalf("processed length = %d, want %d", len(processed), len(items))
 		}
-		if textureCtx.Stats.RenderAttempts != 0 {
-			b.Fatalf("profile processing attempted %d runtime renders", textureCtx.Stats.RenderAttempts)
+		if renderAttempts != 0 {
+			b.Fatalf("profile processing attempted %d runtime renders", renderAttempts)
 		}
 	}
 }

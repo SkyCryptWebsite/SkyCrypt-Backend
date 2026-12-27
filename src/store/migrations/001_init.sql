@@ -81,5 +81,3 @@ CREATE TABLE resources (
 	data       bytea NOT NULL
 );
 ALTER TABLE resources ALTER COLUMN data SET STORAGE EXTERNAL;
-
--- The old key/value table, fallback_cache, is imported and then dropped by import.go.

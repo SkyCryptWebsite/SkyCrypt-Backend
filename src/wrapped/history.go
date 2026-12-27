@@ -75,7 +75,11 @@ func changesFrom(base, now Record) Record {
 const confirmAfter = 24 * time.Hour
 
 // describesBetter reports whether a says more about how things were on day than b: the one closer to it does.
+// The same fetch read again replaces what an older version of the code made of it.
 func describesBetter(day time.Time, a, b Section) bool {
+	if a.At.Equal(b.At) {
+		return !maps.Equal(a.Values, b.Values)
+	}
 	if a.At.Before(day) && a.At.After(b.At) && a.At.Sub(b.At) < confirmAfter && maps.Equal(a.Values, b.Values) {
 		return false
 	}

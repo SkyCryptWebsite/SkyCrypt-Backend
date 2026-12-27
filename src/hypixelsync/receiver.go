@@ -15,8 +15,8 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Accepted items wait in a Redis list for the parent, which decodes and stores them, so a prefork child only checks
-// the batch and answers.
+// Accepted items wait in a Redis list for the workers, which decode and store them, so the request only checks the
+// batch and answers.
 const (
 	inboxKey = "hypixelsync:in"
 	inboxTTL = time.Hour
@@ -136,8 +136,7 @@ func queueItems(ctx context.Context, items []Item) error {
 	return err
 }
 
-// StartReceiver stores queued items from partners. Only the parent process runs it. Items go straight to the
-// store, never through the Hypixel cache or Offer, so nothing received is sent on.
+// StartReceiver stores queued items from partners. Items go straight to the store, never through the Hypixel cache or Offer, so nothing received is sent on.
 func StartReceiver() {
 	if !ReceiveEnabled() {
 		return
@@ -195,6 +194,9 @@ func ingestItem(ctx context.Context, value []byte, now time.Time) (endpoint stri
 	}
 	body, err := decodePayload(item.Payload)
 	if err != nil {
+		return e.name, outcomeFailed, fmt.Errorf("payload: %w", err)
+	}
+	if err := store.CheckInflated(body, maxBodyBytes); err != nil {
 		return e.name, outcomeFailed, fmt.Errorf("payload: %w", err)
 	}
 	if !successful(body) {

@@ -8,17 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"skycrypt/src/forensics"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/static"
-	"go.uber.org/zap"
 )
 
 func TestRecoverHidesPanicDetail(t *testing.T) {
-	// utility loads .env on init, which may enable forensics; its logger is only built in main.
-	forensics.Logger = zap.NewNop()
-
 	app := fiber.New()
 	app.Use(newRecoverMiddleware())
 	app.Get("/", func(fiber.Ctx) error { panic("secret panic detail") })

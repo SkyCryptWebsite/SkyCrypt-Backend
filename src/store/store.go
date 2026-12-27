@@ -5,27 +5,23 @@
 // zstd (with a dictionary trained on stored data) can compress it. Light rows (players, profiles, members, stats) are
 // kept; the compressed blobs are evicted least recently used first to stay under STORAGE_LIMIT_GB.
 //
-// Prefork children only read. They queue writes in Redis, and the parent process does all the packing, compressing
-// and writing, so the work never competes with requests on a child's single thread.
+// Requests only read. They queue writes in Redis, and background workers do all the packing, compressing and writing.
 package store
 
 import (
 	"context"
-	"fmt"
 	"sync/atomic"
 	"time"
 
 	"skycrypt/src/db"
 	"skycrypt/src/wrapped"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var enabled atomic.Bool
 
-// Init prepares the store once Postgres is connected. The parent migrates the schema and starts the background
-// workers before any child starts; a child turns the store off if the schema doesn't match this build.
+// Init prepares the store once Postgres is connected: it migrates the schema and starts the background workers.
 func Init(ctx context.Context) error {
 	pool := db.Postgres()
 	if pool == nil {
@@ -34,21 +30,6 @@ func Init(ctx context.Context) error {
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-
-	if fiber.IsChild() {
-		// The watch turns the store on later if the parent's schema isn't ready yet, and follows schema resets.
-		watchOnce.Do(func() { go runChildWatch() })
-		version, epoch, err := schemaState(ctx, pool)
-		if err != nil {
-			return fmt.Errorf("could not read the store schema version: %w", err)
-		}
-		if want := latestVersion(); version != want {
-			return fmt.Errorf("store schema is at version %d, this build needs %d", version, want)
-		}
-		recordEpoch(epoch)
-		enabled.Store(true)
-		return nil
-	}
 
 	if err := migrate(ctx, pool); err != nil {
 		return err
@@ -62,19 +43,16 @@ func Init(ctx context.Context) error {
 	enabled.Store(true)
 	logStarted(latestVersion())
 
-	workersOnce.Do(func() {
-		go runIngest()
-		go runLegacyImport()
-		go runEviction()
-		go runDictTraining()
-		go runArchive()
-		warnAboutEviction(ctx)
-		go runStatsBackfill()
-		wrapped.Start()
-		go runWrappedCopy()
-		go runLeaderboards()
-		go runHealthCheck()
-	})
+	go runIngest()
+	go runEviction()
+	go runDictTraining()
+	go runArchive()
+	warnAboutEviction(ctx)
+	go runStatsBackfill()
+	wrapped.Start()
+	go runWrappedCopy()
+	go runLeaderboards()
+	go runHealthCheck()
 	return nil
 }
 

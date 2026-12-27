@@ -20,7 +20,7 @@ const wrappedMember = `{
 	"dungeons":{"secrets":12,"dungeon_types":{"catacombs":{"experience":80,"tier_completions":{"7":3,"total":3},"fastest_time":{"7":1}}}},
 	"player_stats":{"kills":{"total":10,"zombie":4,"pest_rat":2,"pest_rat_1":3},"deaths":{"total":6},
 		"auctions":{"gold_earned":1000,"gold_spent":"odd"},"mythos":{"kills":8}},
-	"mining_core":{"powder_mithril_total":55,"crystals":{"jade_crystal":{"total_placed":60},"amber_crystal":{"total_placed":61},
+	"mining_core":{"powder_mithril":55,"powder_spent_mithril":5,"powder_mithril_total":-1,"powder_gemstone":10,"powder_spent_gemstone":30,"crystals":{"jade_crystal":{"total_placed":60},"amber_crystal":{"total_placed":61},
 		"amethyst_crystal":{"total_placed":60},"sapphire_crystal":{"total_placed":60},"topaz_crystal":{"total_placed":60}}},
 	"foraging":{"tree_gifts":{"FIG":4,"milestone_tier_claimed":{"FIG":2}}},
 	"jacobs_contest":{"contests":{"a":{},"b":{"collected":1}}}
@@ -48,7 +48,7 @@ func TestWrappedReadsEveryPart(t *testing.T) {
 			"kills:total": 10, "deaths:total": 6, "pests:rat": 5},
 		wrapped.PartSkills:      {"skill:mining": 100},
 		wrapped.PartCollections: {"collection:WHEAT": 70},
-		wrapped.PartActivity: {"dungeons:secrets": 12, "auctions:earned": 1000, "mythological:kills": 8, "powder:mithril": 55,
+		wrapped.PartActivity: {"dungeons:secrets": 12, "auctions:earned": 1000, "mythological:kills": 8, "powder:mithril": 55, "powder:gemstone": 40,
 			"mining:nucleus_runs": 60, "tree_gifts:fig": 4, "farming:contests": 2},
 	}
 	for part, values := range want {
@@ -177,6 +177,12 @@ func TestCopyIntoWrapped(t *testing.T) {
 	if _, err := postgres().Exec(ctx, `DELETE FROM blobs WHERE profile_id = $1`, mustUUID(t, solo)); err != nil {
 		t.Fatal(err)
 	}
+	// The first copy stored the wrong powder.
+	wrong := wrapped.Record{}
+	wrong.Set(wrapped.PartActivity, at, map[string]int64{"powder:mithril": 1})
+	if err := wrapped.Save(ctx, mustUUID(t, coop), 0, map[[16]byte]wrapped.Record{mustUUID(t, alice): wrong}); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := copyIntoWrapped(ctx); err != nil {
 			t.Fatal(err)
@@ -185,6 +191,9 @@ func TestCopyIntoWrapped(t *testing.T) {
 	full, evicted := loadWrapped(t, ctx, coop, alice, day(1)), loadWrapped(t, ctx, solo, alice, day(1))
 	if full[wrapped.PartActivity].Values["dungeons:secrets"] != 12 || !full[wrapped.PartProgress].At.Equal(at) {
 		t.Errorf("the stored profile was not copied: %v", full)
+	}
+	if got := full[wrapped.PartActivity].Values["powder:mithril"]; got != 55 {
+		t.Errorf("the copy left the wrong powder: %d, want 55", got)
 	}
 	if evicted[wrapped.PartProgress].Values["skyblock_level"] != 5000 || evicted[wrapped.PartCollections].Values["collection:WHEAT"] != 70 {
 		t.Errorf("the leaderboard values were not copied: %v", evicted)

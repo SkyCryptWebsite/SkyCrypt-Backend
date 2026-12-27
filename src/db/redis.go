@@ -5,20 +5,15 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"skycrypt/src/forensics"
 	"skycrypt/src/telemetry"
-	"skycrypt/src/utility"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unsafe"
 
-	"github.com/gofiber/fiber/v3"
-
 	"github.com/klauspost/compress/zstd"
 	"github.com/redis/go-redis/v9"
-	"go.uber.org/zap"
 )
 
 var ctx = context.Background()
@@ -28,20 +23,10 @@ var clientMutex sync.RWMutex
 // Values at least this big are stored zstd-compressed; small identity keys aren't worth the frame overhead.
 const compressMinBytes = 1024
 
-// Sized explicitly: the defaults follow GOMAXPROCS at package init, before a prefork child drops to one core, so
-// every child kept an encoder per CPU, each with a 16 MB window once it compressed a large body (about 140 MB per
-// child measured). A prefork child serves on one core, so one encoder and one decoder are all it can use; the parent
-// (or a single process) keeps two for its ingest workers. A 1 MB window still finds most repeats in a profile, and
-// the encoder and decoder together hold a few MB instead of about 22 MB.
-var codecConcurrency = codecWorkers()
-
-// A process serving alone compresses and decompresses for requests on every core, so it gets one per core, up to 8.
-func codecWorkers() int {
-	if fiber.IsChild() {
-		return 1
-	}
-	return min(max(2, runtime.GOMAXPROCS(0)), 8)
-}
+// Requests on every core compress and decompress, so there is one encoder and one decoder per core, up to 8, and two at
+// least for the ingest workers. A 1 MB window still finds most repeats in a profile, and an encoder and decoder
+// together hold a few MB instead of about 22 MB.
+var codecConcurrency = min(max(2, runtime.GOMAXPROCS(0)), 8)
 
 // The fastest level: the large values are Hypixel bodies, which are mostly base64 of gzipped NBT and barely
 // compress further. On real profiles the default level took 45% longer (10.9 ms against 7.6 ms per body, inside
@@ -136,7 +121,6 @@ func InitRedis(addr string, password string, db int) error {
 	clientMutex.Lock()
 	defer clientMutex.Unlock()
 
-	// Don't use sync.Once with prefork mode - each process needs its own connection
 	poolSize := redisOptionInt("REDIS_POOL_SIZE", 25)
 	minIdleConns := redisOptionInt("REDIS_MIN_IDLE_CONNS", 10)
 	poolTimeoutSeconds := redisOptionInt("REDIS_POOL_TIMEOUT_SECONDS", 2)
@@ -157,9 +141,7 @@ func InitRedis(addr string, password string, db int) error {
 		// v9 ignores context deadlines unless this is set; v8 always honored them.
 		ContextTimeoutEnabled: true,
 	})
-	if telemetry.Enabled() {
-		redisClient.AddHook(telemetry.RedisHook())
-	}
+	redisClient.AddHook(telemetry.RedisHook())
 
 	// Retry ping in case Redis is still loading its dataset
 	maxRetries := 30
@@ -175,18 +157,11 @@ func InitRedis(addr string, password string, db int) error {
 			redisClient = nil
 			return fmt.Errorf("could not connect to Redis: %v", err)
 		}
-		if !fiber.IsChild() {
-			fmt.Printf("[REDIS] Waiting for Redis to be ready (attempt %d/%d): %v\n", i+1, maxRetries, err)
-		}
+		fmt.Printf("[REDIS] Waiting for Redis to be ready (attempt %d/%d): %v\n", i+1, maxRetries, err)
 		time.Sleep(time.Second * 2)
 	}
 
-	if !fiber.IsChild() {
-		fmt.Print("[REDIS] Redis connected successfully\n")
-	}
-	if utility.IsForensicsEnabled() {
-		go forensics.NewPoolMonitor().MonitorRedisPool(redisClient)
-	}
+	fmt.Print("[REDIS] Redis connected successfully\n")
 
 	return nil
 }
@@ -221,60 +196,18 @@ func GetBytesContext(ctx context.Context, key string) ([]byte, error) {
 
 // getRaw returns the stored value as is, or "" when the key is missing.
 func getRaw(ctx context.Context, key string) (string, error) {
-	start := time.Now()
-
 	client, err := getRedisClient()
 	if err != nil {
 		return "", err
 	}
 
 	val, err := client.Get(ctx, key).Result()
-	duration := time.Since(start)
-
 	if err != nil {
 		if err == redis.Nil {
-			recordRedisDependency(ctx, "GET", key, "miss", duration, nil)
-			if utility.IsForensicsEnabled() {
-				forensics.Logger.Debug("redis_cache_miss",
-					telemetry.Context(ctx),
-					zap.String("key", key),
-					zap.Duration("duration", duration),
-				)
-			}
 			return "", nil
-		}
-		recordRedisDependency(ctx, "GET", key, "error", duration, err)
-		if utility.IsForensicsEnabled() {
-			forensics.Logger.Error("redis_get_error",
-				telemetry.Context(ctx),
-				zap.String("key", key),
-				zap.Error(err),
-				zap.Duration("duration", duration),
-			)
 		}
 		return "", fmt.Errorf("could not get value from Redis: %v", err)
 	}
-
-	recordRedisDependency(ctx, "GET", key, "hit", duration, nil)
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Debug("redis_cache_hit",
-			telemetry.Context(ctx),
-			zap.String("key", key),
-			zap.Duration("duration", duration),
-			zap.Int("value_size", len(val)),
-		)
-	}
-
-	if duration > 5*time.Millisecond {
-		if utility.IsForensicsEnabled() {
-			forensics.Logger.Warn("slow_redis_get",
-				telemetry.Context(ctx),
-				zap.String("key", key),
-				zap.Duration("duration", duration),
-			)
-		}
-	}
-
 	return val, nil
 }
 
@@ -284,70 +217,26 @@ func GetManyContext(ctx context.Context, keys []string) (map[string]string, erro
 		return result, nil
 	}
 
-	start := time.Now()
 	client, err := getRedisClient()
 	if err != nil {
 		return result, err
 	}
 
 	values, err := client.MGet(ctx, keys...).Result()
-	duration := time.Since(start)
-	keyGroup := ""
-	if utility.IsForensicsEnabled() {
-		keyGroup = forensics.RedisKeyGroup(keys[0])
-	}
 	if err != nil {
-		recordRedisBatchDependency(ctx, "MGET", keyGroup, 0, 0, duration, err)
-		if utility.IsForensicsEnabled() {
-			forensics.Logger.Error("redis_mget_error",
-				telemetry.Context(ctx),
-				zap.Strings("keys", keys),
-				zap.Error(err),
-				zap.Duration("duration", duration),
-			)
-		}
 		return result, fmt.Errorf("could not get values from Redis: %v", err)
 	}
 
-	hits, misses := 0, 0
 	for i, value := range values {
-		if value == nil {
-			misses++
-			continue
-		}
 		str, ok := value.(string)
 		if !ok || str == "" {
-			misses++
 			continue
 		}
 		str, err := decompressValue(str)
 		if err != nil {
-			misses++
 			continue
 		}
-		hits++
 		result[keys[i]] = str
-	}
-
-	recordRedisBatchDependency(ctx, "MGET", keyGroup, hits, misses, duration, nil)
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Debug("redis_mget_completed",
-			telemetry.Context(ctx),
-			zap.String("key_group", keyGroup),
-			zap.Int("key_count", len(keys)),
-			zap.Int("hits", hits),
-			zap.Int("misses", misses),
-			zap.Duration("duration", duration),
-		)
-	}
-
-	if duration > 5*time.Millisecond && utility.IsForensicsEnabled() {
-		forensics.Logger.Warn("slow_redis_mget",
-			telemetry.Context(ctx),
-			zap.String("key_group", keyGroup),
-			zap.Int("key_count", len(keys)),
-			zap.Duration("duration", duration),
-		)
 	}
 
 	return result, nil
@@ -391,24 +280,6 @@ func redisOptionInt(name string, fallback int) int {
 	return value
 }
 
-func recordRedisDependency(ctx context.Context, operation, key, cacheResult string, duration time.Duration, err error) {
-	if utility.IsForensicsEnabled() {
-		forensics.RecordRedisDependency(ctx, operation, key, cacheResult, duration, err)
-	}
-}
-
-func recordRedisBatchDependency(ctx context.Context, operation, keyGroup string, hits, misses int, duration time.Duration, err error) {
-	if utility.IsForensicsEnabled() {
-		forensics.RecordRedisBatchDependency(ctx, operation, keyGroup, hits, misses, duration, err)
-	}
-}
-
-func recordRedisBatchSetDependency(ctx context.Context, operation, keyGroup string, keyCount int, duration time.Duration, err error) {
-	if utility.IsForensicsEnabled() {
-		forensics.RecordRedisBatchSetDependency(ctx, operation, keyGroup, keyCount, duration, err)
-	}
-}
-
 func Set(key string, value interface{}, expirationSeconds int) error {
 	return SetContext(context.Background(), key, value, expirationSeconds)
 }
@@ -418,7 +289,6 @@ func SetManyContext(ctx context.Context, values map[string]interface{}, expirati
 		return nil
 	}
 
-	start := time.Now()
 	client, err := getRedisClient()
 	if err != nil {
 		return err
@@ -430,39 +300,9 @@ func SetManyContext(ctx context.Context, values map[string]interface{}, expirati
 		pipe.Set(ctx, key, compressValue(value), expiration)
 	}
 	_, err = pipe.Exec(ctx)
-	duration := time.Since(start)
-
 	if err != nil {
-		recordRedisBatchSetDependency(ctx, "PIPELINE_SET", "identity_cache", len(values), duration, err)
-		if utility.IsForensicsEnabled() {
-			forensics.Logger.Error("redis_pipeline_set_error",
-				telemetry.Context(ctx),
-				zap.Int("key_count", len(values)),
-				zap.Error(err),
-				zap.Duration("duration", duration),
-			)
-		}
 		return fmt.Errorf("could not set values in Redis: %v", err)
 	}
-
-	recordRedisBatchSetDependency(ctx, "PIPELINE_SET", "identity_cache", len(values), duration, nil)
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Debug("redis_pipeline_set_completed",
-			telemetry.Context(ctx),
-			zap.Int("key_count", len(values)),
-			zap.Int("ttl_seconds", expirationSeconds),
-			zap.Duration("duration", duration),
-		)
-	}
-
-	if duration > 5*time.Millisecond && utility.IsForensicsEnabled() {
-		forensics.Logger.Warn("slow_redis_pipeline_set",
-			telemetry.Context(ctx),
-			zap.Int("key_count", len(values)),
-			zap.Duration("duration", duration),
-		)
-	}
-
 	return nil
 }
 
@@ -479,8 +319,6 @@ func SetRawContext(ctx context.Context, key string, value []byte, expirationSeco
 }
 
 func setContext(ctx context.Context, key string, value interface{}, expirationSeconds int) error {
-	start := time.Now()
-
 	client, err := getRedisClient()
 	if err != nil {
 		return err
@@ -488,40 +326,8 @@ func setContext(ctx context.Context, key string, value interface{}, expirationSe
 
 	expiration := time.Duration(expirationSeconds) * time.Second
 	err = client.Set(ctx, key, value, expiration).Err()
-	duration := time.Since(start)
-
 	if err != nil {
-		recordRedisDependency(ctx, "SET", key, "error", duration, err)
-		if utility.IsForensicsEnabled() {
-			forensics.Logger.Error("redis_set_error",
-				telemetry.Context(ctx),
-				zap.String("key", key),
-				zap.Error(err),
-				zap.Duration("duration", duration),
-			)
-		}
 		return fmt.Errorf("could not set value in Redis: %v", err)
 	}
-
-	recordRedisDependency(ctx, "SET", key, "set", duration, nil)
-	if utility.IsForensicsEnabled() {
-		forensics.Logger.Debug("redis_set_completed",
-			telemetry.Context(ctx),
-			zap.String("key", key),
-			zap.Duration("duration", duration),
-			zap.Int("ttl_seconds", expirationSeconds),
-		)
-	}
-
-	if duration > 5*time.Millisecond {
-		if utility.IsForensicsEnabled() {
-			forensics.Logger.Warn("slow_redis_set",
-				telemetry.Context(ctx),
-				zap.String("key", key),
-				zap.Duration("duration", duration),
-			)
-		}
-	}
-
 	return nil
 }

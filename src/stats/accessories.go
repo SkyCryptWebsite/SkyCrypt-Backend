@@ -30,13 +30,8 @@ func appendInactiveLore(accessory *models.InsertAccessory, text string) {
 	accessory.Lore = append(accessory.Lore, "", text)
 }
 
-func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string][]models.ProcessedItem, enabledPacks ...[]string) *models.GetMissingAccessoresOutput {
-	if processedItems == nil {
-		return &models.GetMissingAccessoresOutput{}
-	}
-
+func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string][]models.ProcessedItem) *models.GetMissingAccessoresOutput {
 	talismanBag := processedItems["talisman_bag"]
-	accessoryIds := make([]models.AccessoryIds, 0)
 	accessories := make([]models.InsertAccessory, 0)
 	for _, item := range talismanBag {
 		id := stats.GetId(item)
@@ -50,13 +45,7 @@ func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string]
 			Rarity:        item.Rarity,
 		}
 
-		newAccessoryId := models.AccessoryIds{
-			Id:     id,
-			Rarity: item.Rarity,
-		}
-
 		accessories = append(accessories, newAccessory)
-		accessoryIds = append(accessoryIds, newAccessoryId)
 	}
 
 	// Each backpack is its own "backpack_<n>" inventory. Sorted, so the output doesn't follow map order.
@@ -92,12 +81,7 @@ func GetAccessories(useProfile *skycrypttypes.Member, processedItems map[string]
 
 	sort.Sort(itemSorter(accessories))
 
-	output := models.AccessoriesOutput{
-		Accessories:  accessories,
-		AccessoryIds: accessoryIds,
-	}
-
-	return GetMissingAccessories(output, useProfile)
+	return GetMissingAccessories(accessories, useProfile)
 }
 
 // markInactiveAccessories marks lower rarity duplicates and accessories that were upgraded as inactive.
@@ -118,7 +102,6 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 		}
 	}
 
-	// Process duplicates
 	for _, accessory := range activeAccessories {
 		id := accessory.Id
 		rarity := accessory.Rarity
@@ -171,7 +154,6 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 				}
 			}
 
-			// Check if all duplicates are inactive
 			allInactive := true
 			for _, dup := range duplicates {
 				if !dup.IsInactive {
@@ -181,12 +163,10 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 			}
 
 			if allInactive {
-				// Find and reactivate the current accessory
 				for _, i := range group {
 					if acc := accessories[i]; acc.Id == id && acc.Rarity == rarity {
 						accessories[i].IsInactive = false
 
-						// Remove the inactive lore line
 						for j := len(accessories[i].Lore) - 1; j >= 0; j-- {
 							if strings.HasPrefix(accessories[i].Lore[j], "§7Inactive:") {
 								accessories[i].Lore = append(accessories[i].Lore[:j], accessories[i].Lore[j+1:]...)
@@ -203,7 +183,6 @@ func markInactiveAccessories(accessories []models.InsertAccessory) {
 		}
 	}
 
-	// Process upgrade accessories
 	for _, accessory := range accessories {
 		id := accessory.Id
 		upgradeList := constants.GetUpgradeList(id)

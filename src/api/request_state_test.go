@@ -16,7 +16,7 @@ import (
 func TestWithFallbackCacheOnlyNeverFetches(t *testing.T) {
 	ctx := WithRequestState(context.Background(), &RequestState{CacheOnly: true})
 
-	_, fresh, err := withFallback(ctx, "profiles:uncached", func() ([]byte, error) {
+	_, fresh, err := withFallback(ctx, func() ([]byte, error) {
 		t.Fatal("cache-only requests must not reach Hypixel")
 		return nil, nil
 	}, func(context.Context) ([]byte, time.Time, bool) { return nil, time.Time{}, false })
@@ -31,7 +31,7 @@ func TestWithFallbackCacheOnlyNeverFetches(t *testing.T) {
 func TestWithFallbackFetchesForFullAccess(t *testing.T) {
 	ctx := WithRequestState(context.Background(), &RequestState{})
 
-	body, fresh, err := withFallback(ctx, "profiles:x", func() ([]byte, error) { return []byte(`{}`), nil },
+	body, fresh, err := withFallback(ctx, func() ([]byte, error) { return []byte(`{}`), nil },
 		func(context.Context) ([]byte, time.Time, bool) {
 			t.Fatal("a successful fetch must not read the store")
 			return nil, time.Time{}, false
@@ -143,7 +143,7 @@ func TestWithFallbackStoredFirst(t *testing.T) {
 	t.Run("recent stored copy skips Hypixel", func(t *testing.T) {
 		ctx := WithRequestState(context.Background(), &RequestState{StoredMaxAge: 24 * time.Hour})
 		fetched := false
-		body, fresh, err := withFallback(ctx, "profiles:x", fetch(&fetched), stored(time.Hour, true))
+		body, fresh, err := withFallback(ctx, fetch(&fetched), stored(time.Hour, true))
 		if err != nil || fresh || fetched || string(body) != `"stored"` {
 			t.Fatalf("got body=%q fresh=%v fetched=%v err=%v", body, fresh, fetched, err)
 		}
@@ -159,7 +159,7 @@ func TestWithFallbackStoredFirst(t *testing.T) {
 		t.Run(name+" asks Hypixel", func(t *testing.T) {
 			ctx := WithRequestState(context.Background(), &RequestState{StoredMaxAge: 24 * time.Hour})
 			fetched := false
-			body, fresh, err := withFallback(ctx, "profiles:x", fetch(&fetched), load)
+			body, fresh, err := withFallback(ctx, fetch(&fetched), load)
 			if err != nil || !fresh || !fetched || string(body) != `"fresh"` || ServedStale(ctx) {
 				t.Fatalf("got body=%q fresh=%v fetched=%v err=%v", body, fresh, fetched, err)
 			}

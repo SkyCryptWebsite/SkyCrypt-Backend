@@ -2,9 +2,6 @@ package routes
 
 import (
 	"context"
-	"crypto/subtle"
-	"errors"
-	"os"
 	"skycrypt/src/api"
 	"skycrypt/src/models"
 	"skycrypt/src/store"
@@ -15,7 +12,6 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/danielgtaylor/huma/v2/adapters/humafiber"
 	"github.com/gofiber/fiber/v3"
 )
 
@@ -51,7 +47,7 @@ func registerLeaderboards(humaAPI huma.API) {
 		}
 		keys, err := store.StatKeys(ctx)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 
 		boards := make([]boardInfo, 0, len(keys))
@@ -114,7 +110,7 @@ func registerLeaderboards(humaAPI huma.API) {
 
 		page, err := store.LeaderboardPage(ctx, in.Leaderboard, in.Mode, (in.Page-1)*in.Limit, in.Limit)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 
 		out := models.LeaderboardPage{
@@ -149,7 +145,7 @@ func registerLeaderboards(humaAPI huma.API) {
 
 		profiles, err := store.PlayerRanks(ctx, uuid)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 		out := models.LeaderboardPlayerRanks{UUID: uuid, Size: store.BoardSize(), Profiles: []models.LeaderboardProfileRanks{}}
 		for _, profile := range profiles {
@@ -177,8 +173,6 @@ func registerLeaderboards(humaAPI huma.API) {
 		}
 		return cacheJSON(ctx, cacheKey, out, leaderboardCacheSeconds)
 	})
-
-	registerLeaderboardAdmin(humaAPI)
 }
 
 func leaderboardInfo(info boardInfo) models.LeaderboardInfo {
@@ -250,88 +244,7 @@ func leaderboardEntries(ctx context.Context, info boardInfo, entries []store.Ent
 	return out
 }
 
-func leaderboardError(err error) error {
-	switch {
-	case errors.Is(err, store.ErrUnknownMode):
-		return NewAPIError(fiber.StatusNotFound, codeUnknownLeaderboard, err.Error())
-	default:
-		store.LogUnavailable("a leaderboard request")
-		return NewAPIError(fiber.StatusServiceUnavailable, codeLeaderboardUnavailable, "Leaderboards are unavailable right now.")
-	}
-}
-
-// registerLeaderboardAdmin adds the moderation routes. They take only the frontend's server token, and are left out
-// of the public API reference.
-func registerLeaderboardAdmin(humaAPI huma.API) {
-	admin := func(op huma.Operation) huma.Operation {
-		op.Hidden = true
-		op.Tags = []string{"Leaderboards"}
-		op.Middlewares = append(op.Middlewares, serverTokenMiddleware)
-		return op
-	}
-
-	huma.Register(humaAPI, admin(huma.Operation{
-		OperationID: "listHiddenLeaderboardPlayers",
-		Method:      fiber.MethodGet,
-		Path:        "/api/internal/leaderboards/hidden",
-		Summary:     "List players hidden from leaderboards",
-	}), func(ctx context.Context, _ *struct{}) (*struct{ Body models.LeaderboardHiddenList }, error) {
-		hidden, err := store.HiddenPlayers(ctx)
-		if err != nil {
-			return nil, leaderboardError(err)
-		}
-		out := &struct{ Body models.LeaderboardHiddenList }{Body: models.LeaderboardHiddenList{Hidden: []models.LeaderboardHiddenPlayer{}}}
-		for _, h := range hidden {
-			out.Body.Hidden = append(out.Body.Hidden, models.LeaderboardHiddenPlayer{UUID: h.UUID, Username: h.Username, Reason: h.Reason, HiddenAt: h.HiddenAt})
-		}
-		return out, nil
-	})
-
-	type hideInput struct {
-		UUID string `path:"uuid" pattern:"^[0-9a-f]{32}$" doc:"Minecraft UUID"`
-		Body struct {
-			Reason string `json:"reason,omitempty" maxLength:"500"`
-		}
-	}
-	huma.Register(humaAPI, admin(huma.Operation{
-		OperationID:   "hideLeaderboardPlayer",
-		Method:        fiber.MethodPut,
-		Path:          "/api/internal/leaderboards/hidden/{uuid}",
-		Summary:       "Hide a player from every leaderboard",
-		DefaultStatus: fiber.StatusNoContent,
-	}), func(ctx context.Context, in *hideInput) (*struct{}, error) {
-		if err := store.HidePlayer(ctx, in.UUID, in.Body.Reason); err != nil {
-			return nil, leaderboardError(err)
-		}
-		return nil, nil
-	})
-
-	huma.Register(humaAPI, admin(huma.Operation{
-		OperationID:   "unhideLeaderboardPlayer",
-		Method:        fiber.MethodDelete,
-		Path:          "/api/internal/leaderboards/hidden/{uuid}",
-		Summary:       "Show a hidden player on the leaderboards again",
-		DefaultStatus: fiber.StatusNoContent,
-	}), func(ctx context.Context, in *struct {
-		UUID string `path:"uuid" pattern:"^[0-9a-f]{32}$" doc:"Minecraft UUID"`
-	}) (*struct{}, error) {
-		if err := store.UnhidePlayer(ctx, in.UUID); err != nil {
-			return nil, leaderboardError(err)
-		}
-		return nil, nil
-	})
-}
-
-// serverTokenMiddleware only lets the frontend in, with its shared X-API-Token. SkyCrypt API keys don't work here.
-func serverTokenMiddleware(ctx huma.Context, next func(huma.Context)) {
-	c := humafiber.Unwrap(ctx)
-	if os.Getenv("DISABLE_SERVER_API_AUTH") != "true" {
-		token := strings.TrimSpace(c.Get("X-API-Token"))
-		expected := strings.TrimSpace(os.Getenv("SERVER_API_TOKEN"))
-		if token == "" || expected == "" || subtle.ConstantTimeCompare([]byte(token), []byte(expected)) != 1 {
-			apiKeyError(c, fiber.StatusUnauthorized, "INVALID_API_TOKEN", "Invalid X-API-Token.")
-			return
-		}
-	}
-	next(huma.WithContext(ctx, api.WithRequestState(ctx.Context(), &api.RequestState{})))
+func leaderboardError() error {
+	store.LogUnavailable("a leaderboard request")
+	return NewAPIError(fiber.StatusServiceUnavailable, codeLeaderboardUnavailable, "Leaderboards are unavailable right now.")
 }

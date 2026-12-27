@@ -175,7 +175,7 @@ func getProfileUpgrades(profile *skycrypttypes.Profile) models.MiscProfileUpgrad
 		output[upgrade] = 0
 	}
 
-	if profile.CommunityUpgrades != nil && profile.CommunityUpgrades.UpgradeStates != nil {
+	if profile.CommunityUpgrades != nil {
 		for _, u := range profile.CommunityUpgrades.UpgradeStates {
 			if u.Tier > output[u.Upgrade] {
 				output[u.Upgrade] = u.Tier
@@ -243,7 +243,6 @@ func getUncategorized(userProfile *skycrypttypes.Member) map[string]any {
 }
 
 func getClaimedItems(player *skycrypttypes.Player) map[string]int64 {
-	// Not really a great way to do but it is what it is for now
 	if player.ClaimedPotatoTalisman == 0 && player.ClaimedPotatoBasket == 0 && player.ClaimPotatoWarSilverMedal == 0 && player.ClaimPotatoWarCrown == 0 && player.SkyblockFreeCookie == 0 && player.ClaimedCenturyCake == 0 && player.ClaimedCenturyCake200 == 0 {
 		return nil
 	}

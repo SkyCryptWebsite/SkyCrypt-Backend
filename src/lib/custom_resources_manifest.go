@@ -13,12 +13,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
-	notenoughupdates "skycrypt/src/NotEnoughUpdates"
 	"skycrypt/src/constants"
-	"skycrypt/src/models"
-	"skycrypt/src/utility"
 )
 
 func preRenderSkyBlockItemIDs() []string {
@@ -56,29 +52,6 @@ func preRenderSkyBlockItemIDs() []string {
 			}
 		}
 	}
-
-	notenoughupdates.CACHED_NEU_ITEMS.Range(func(key, value any) bool {
-		if keyID, ok := key.(string); ok {
-			addID(keyID)
-		}
-
-		switch item := value.(type) {
-		case models.NEUItem:
-			addID(item.NEUId)
-			if item.NBT.ExtraAttributes != nil {
-				addID(item.NBT.ExtraAttributes.Id)
-			}
-		case *models.NEUItem:
-			if item != nil {
-				addID(item.NEUId)
-				if item.NBT.ExtraAttributes != nil {
-					addID(item.NBT.ExtraAttributes.Id)
-				}
-			}
-		}
-
-		return true
-	})
 
 	return itemIDs
 }
@@ -463,27 +436,18 @@ func renderedPackFiles(names []string, packIDs []string) []string {
 	return files
 }
 
-// removeRenderedFiles deletes renders by name and returns how many were there.
-func removeRenderedFiles(renderedDir string, names []string) (int, error) {
-	removed := 0
+// removeRenderedFiles deletes renders by name.
+func removeRenderedFiles(renderedDir string, names []string) error {
 	for _, name := range names {
 		// The names can come from the manifest file.
 		if name != filepath.Base(name) || !isRenderedTextureName(name) {
 			continue
 		}
-		if err := os.Remove(filepath.Join(renderedDir, name)); err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return removed, err
+		if err := os.Remove(filepath.Join(renderedDir, name)); err != nil && !os.IsNotExist(err) {
+			return err
 		}
-		removed++
 	}
-	return removed, nil
-}
-
-func renderedOutputPathKey(path string) string {
-	return filepath.Clean(strings.TrimSpace(path))
+	return nil
 }
 
 func packIDFromRenderedFilename(fileName string) string {
@@ -502,42 +466,17 @@ func packIDFromRenderedFilename(fileName string) string {
 
 // reloadRenderedTextureIndex replaces the whole index in one step, so lookups never find it empty.
 func reloadRenderedTextureIndex(cacheDir string) (int, error) {
-	loaded, err := loadRenderedTextureIndex(cacheDir, (*textureCacheBatch).replace)
-	if err != nil {
-		return 0, err
-	}
-	recordRenderedTextureIndexDirectoryState(cacheDir)
-	return loaded, nil
-}
-
-func LoadRenderedTextureIndex(cacheDir string) (int, error) {
-	return loadRenderedTextureIndex(cacheDir, func(batch *textureCacheBatch) { batch.apply(true) })
-}
-
-func loadRenderedTextureIndex(cacheDir string, store func(*textureCacheBatch)) (int, error) {
-	if strings.TrimSpace(cacheDir) == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return 0, fmt.Errorf("failed to get current working directory: %v", err)
-		}
-		cacheDir = filepath.Join(cwd, "cache")
-	}
-	rememberRenderedTextureIndexCacheDir(cacheDir)
-	batch := newTextureCacheBatch()
+	renderedTextureIndexCacheDirMu.Lock()
+	renderedTextureIndexCacheDir = cacheDir
+	renderedTextureIndexCacheDirMu.Unlock()
 
 	renderedDir := filepath.Join(cacheDir, "rendered")
 	names, err := readRenderedTextureNames(renderedDir)
-	if err != nil {
-		store(batch)
-		renderedTextureIndexSeen.Lock()
-		renderedTextureIndexSeen.names = map[string]struct{}{}
-		renderedTextureIndexSeen.Unlock()
-		if os.IsNotExist(err) {
-			return 0, nil
-		}
-		return 0, err
+	if os.IsNotExist(err) {
+		err = nil
 	}
 
+	batch := newTextureCacheBatch()
 	knownPacks := knownResourcePackAliases()
 	loaded := 0
 	seen := make(map[string]struct{}, len(names))
@@ -548,80 +487,21 @@ func loadRenderedTextureIndex(cacheDir string, store func(*textureCacheBatch)) (
 		}
 	}
 
-	store(batch)
+	batch.replace()
 	renderedTextureIndexSeen.Lock()
 	renderedTextureIndexSeen.names = seen
 	renderedTextureIndexSeen.Unlock()
-	return loaded, nil
+	return loaded, err
 }
 
-// renderedTextureIndexSeen holds the file names the index was last built from. Rendered files never change once
-// written (their names hash what they show), so a refresh only has to index names it hasn't seen.
+// renderedTextureIndexSeen holds the names of the indexed files. Rendered files never change once written (their names
+// hash what they show), so each is indexed once.
 var renderedTextureIndexSeen = struct {
 	sync.Mutex
 	names map[string]struct{}
 }{names: map[string]struct{}{}}
 
-// refreshRenderedTextureIndex adds renders written since the last load, by this process or another prefork process.
-// Reloading the whole index on every refresh re-parsed tens of thousands of names every few seconds in every
-// process, about a third of all allocation in production. It falls back to a full reload when files were removed.
-func refreshRenderedTextureIndex(cacheDir string) (int, error) {
-	renderedDir := filepath.Join(cacheDir, "rendered")
-	names, err := readRenderedTextureNames(renderedDir)
-	if err != nil {
-		return 0, err
-	}
-
-	renderedTextureIndexSeen.Lock()
-	seenCount := len(renderedTextureIndexSeen.names)
-	var added []string
-	present := 0
-	for _, name := range names {
-		if _, ok := renderedTextureIndexSeen.names[name]; ok {
-			present++
-		} else {
-			added = append(added, name)
-		}
-	}
-	renderedTextureIndexSeen.Unlock()
-
-	if present < seenCount {
-		// Some files are gone (the cache was cleared or rebuilt): entries may point at them, so start over.
-		return LoadRenderedTextureIndex(cacheDir)
-	}
-	return indexAddedRenderedTextures(renderedDir, added), nil
-}
-
-// indexAddedRenderedTextures indexes rendered files that weren't in the index yet and marks them seen.
-func indexAddedRenderedTextures(renderedDir string, added []string) int {
-	if len(added) == 0 {
-		return 0
-	}
-
-	batch := newTextureCacheBatch()
-	knownPacks := knownResourcePackAliases()
-	loaded := 0
-	for _, fileName := range added {
-		if indexRenderedTextureFile(batch, renderedDir, fileName, knownPacks) {
-			loaded++
-		}
-	}
-	// New renders can change what an ordered pack stack resolves to, so its cached answers are dropped as in a
-	// full load.
-	batch.apply(true)
-
-	renderedTextureIndexSeen.Lock()
-	for _, name := range added {
-		renderedTextureIndexSeen.names[name] = struct{}{}
-	}
-	renderedTextureIndexSeen.Unlock()
-	return loaded
-}
-
-// noteRenderedTexture indexes a runtime render as soon as this process learns of it, whether it rendered the item
-// itself or read the prefork master's result from Redis. Before this, new renders only reached the index through
-// the directory scan, which listed every file in rendered/ every few seconds in every process: about an eighth of
-// all allocation in production.
+// noteRenderedTexture indexes a runtime render as soon as it is done.
 func noteRenderedTexture(texture AppliedItemTexture) {
 	const marker = "/cache/rendered/"
 	index := strings.LastIndex(texture.Texture, marker)
@@ -633,31 +513,29 @@ func noteRenderedTexture(texture AppliedItemTexture) {
 		return
 	}
 
+	renderedTextureIndexCacheDirMu.Lock()
+	cacheDir := renderedTextureIndexCacheDir
+	renderedTextureIndexCacheDirMu.Unlock()
+	if cacheDir == "" {
+		return
+	}
+
 	renderedTextureIndexSeen.Lock()
 	_, seen := renderedTextureIndexSeen.names[fileName]
+	renderedTextureIndexSeen.names[fileName] = struct{}{}
 	renderedTextureIndexSeen.Unlock()
 	if seen {
 		return
 	}
 
-	renderedTextureIndexReloadMu.Lock()
-	cacheDir := renderedTextureIndexCacheDir
-	renderedTextureIndexReloadMu.Unlock()
-	if strings.TrimSpace(cacheDir) == "" {
-		return
-	}
-	// Only files on disk: a seen name that a scan can't find makes it reload the whole index. A Redis result can
-	// outlive its file when the cache directory is cleared.
-	renderedDir := filepath.Join(cacheDir, "rendered")
-	if _, err := os.Stat(filepath.Join(renderedDir, fileName)); err != nil {
-		return
-	}
-	indexAddedRenderedTextures(renderedDir, []string{fileName})
+	batch := newTextureCacheBatch()
+	indexRenderedTextureFile(batch, filepath.Join(cacheDir, "rendered"), fileName, knownResourcePackAliases())
+	// The new render can change what an ordered pack stack resolves to, so its cached answers are dropped.
+	batch.apply(true)
 }
 
 // isRenderedTextureName reports whether name is a finished render. The renderer writes through temporary
-// ".imagecache-*.webp" files in the same directory; listing one mid-write put it in the seen set, and once it was
-// renamed away the next refresh saw a file missing and reloaded the whole index.
+// ".imagecache-*.webp" files in the same directory.
 func isRenderedTextureName(name string) bool {
 	return !strings.HasPrefix(name, ".") && strings.EqualFold(filepath.Ext(name), ".webp")
 }
@@ -683,8 +561,8 @@ func setReplacedRenders(names []string) {
 	replacedRenders.Store(&replaced)
 }
 
-// readRenderedTextureNames lists the finished .webp renders in renderedDir, without the replaced ones. Readdirnames skips the per-entry structs and the
-// sort os.ReadDir does, which add up for a directory this size.
+// readRenderedTextureNames lists the finished .webp renders in renderedDir, without the replaced ones. Readdirnames
+// skips the per-entry structs os.ReadDir makes, which add up for a directory this size.
 func readRenderedTextureNames(renderedDir string) ([]string, error) {
 	dir, err := os.Open(renderedDir)
 	if err != nil {
@@ -755,7 +633,7 @@ func indexRenderedTextureFile(batch *textureCacheBatch, renderedDir string, file
 		Texture:     publicCacheTextureURL(filepath.Join(renderedDir, fileName)),
 		TexturePack: texturePack,
 	}
-	if texture.Texture == "" || isStaleVanillaChestParticleRender(texture.Texture) {
+	if texture.Texture == "" {
 		return false
 	}
 	// A SkyBlock render only stands for that SkyBlock item. Indexing it under the generic itemmodel/mc keys made
@@ -787,89 +665,4 @@ func validRenderedTexturePackID(packID string, knownPacks map[string]struct{}) b
 	}
 	_, known := knownPacks[canonicalPackAlias(packID)]
 	return known
-}
-
-func rememberRenderedTextureIndexCacheDir(cacheDir string) {
-	cacheDir = strings.TrimSpace(cacheDir)
-	if cacheDir == "" {
-		return
-	}
-	renderedTextureIndexReloadMu.Lock()
-	renderedTextureIndexCacheDir = cacheDir
-	renderedTextureIndexReloadMu.Unlock()
-}
-
-func recordRenderedTextureIndexDirectoryState(cacheDir string) {
-	cacheDir = strings.TrimSpace(cacheDir)
-	modTime := time.Time{}
-	if cacheDir != "" {
-		if info, err := os.Stat(filepath.Join(cacheDir, "rendered")); err == nil {
-			modTime = info.ModTime()
-		}
-	}
-
-	renderedTextureIndexReloadMu.Lock()
-	if cacheDir != "" {
-		renderedTextureIndexCacheDir = cacheDir
-	}
-	renderedTextureIndexLastDirModTime = modTime
-	renderedTextureIndexLastLazyReload = time.Now()
-	renderedTextureIndexReloadInFlight = false
-	renderedTextureIndexReloadMu.Unlock()
-}
-
-func scheduleRenderedTextureIndexRefresh() {
-	now := time.Now()
-	renderedTextureIndexReloadMu.Lock()
-	if renderedTextureIndexReloadInFlight ||
-		(!renderedTextureIndexLastLazyReload.IsZero() && now.Sub(renderedTextureIndexLastLazyReload) < renderedTextureIndexLazyReloadInterval) {
-		renderedTextureIndexReloadMu.Unlock()
-		return
-	}
-	cacheDir := renderedTextureIndexCacheDir
-	if strings.TrimSpace(cacheDir) == "" {
-		renderedTextureIndexReloadMu.Unlock()
-		return
-	}
-	renderedTextureIndexLastLazyReload = now
-	renderedTextureIndexReloadInFlight = true
-	renderedTextureIndexReloadMu.Unlock()
-
-	go func() {
-		defer func() {
-			if recovered := recover(); recovered != nil && (utility.IsVerboseLogging() || strings.EqualFold(os.Getenv("VERBOSE_LOGGING"), "true")) {
-				logCustomResourceRoutine("[CUSTOM_RESOURCES] Rendered texture index refresh panicked: %v", recovered)
-			}
-			renderedTextureIndexReloadMu.Lock()
-			renderedTextureIndexReloadInFlight = false
-			renderedTextureIndexReloadMu.Unlock()
-		}()
-
-		renderedDir := filepath.Join(cacheDir, "rendered")
-		info, err := os.Stat(renderedDir)
-		if err != nil || !info.IsDir() {
-			return
-		}
-		renderedTextureIndexReloadMu.Lock()
-		lastModTime := renderedTextureIndexLastDirModTime
-		renderedTextureIndexReloadMu.Unlock()
-		if !info.ModTime().After(lastModTime) {
-			return
-		}
-
-		if _, err := loadRenderedTextureIndexForRefresh(cacheDir); err != nil {
-			if utility.IsVerboseLogging() || strings.EqualFold(os.Getenv("VERBOSE_LOGGING"), "true") {
-				logCustomResourceRoutine("[CUSTOM_RESOURCES] Failed to refresh rendered texture index: %v", err)
-			}
-			return
-		}
-
-		modTime := info.ModTime()
-		if refreshedInfo, err := os.Stat(renderedDir); err == nil {
-			modTime = refreshedInfo.ModTime()
-		}
-		renderedTextureIndexReloadMu.Lock()
-		renderedTextureIndexLastDirModTime = modTime
-		renderedTextureIndexReloadMu.Unlock()
-	}()
 }

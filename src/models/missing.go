@@ -21,9 +21,8 @@ type EnrichmentsOutput struct {
 }
 
 type MissingOutput struct {
-	Upgrades     []ProcessedItem `json:"upgrades"`
-	Other        []ProcessedItem `json:"other"`
-	AccessoryIds []AccessoryIds  `json:"accessoryIds"`
+	Upgrades []ProcessedItem `json:"upgrades"`
+	Other    []ProcessedItem `json:"other"`
 }
 
 type GetMagicalPowerOutput struct {
@@ -47,14 +46,4 @@ type InsertAccessory struct {
 	Id         string `json:"id"`
 	Rarity     string `json:"rarity"`
 	IsInactive bool   `json:"isInactive"`
-}
-
-type AccessoryIds struct {
-	Id     string `json:"id"`
-	Rarity string `json:"rarity"`
-}
-
-type AccessoriesOutput struct {
-	Accessories  []InsertAccessory `json:"accessories"`
-	AccessoryIds []AccessoryIds    `json:"accessoryIds"`
 }

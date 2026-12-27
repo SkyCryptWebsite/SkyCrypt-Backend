@@ -10,16 +10,9 @@ type HypixelMuseumResponse struct {
 
 type MuseumInventoryItem struct {
 	ProcessedItem
-	Position      int                   `json:"position"`
-	ProgressType  string                `json:"progress_type"`
-	InventoryType string                `json:"inventory_type,omitempty"`
-	ContainsItems []MuseumInventoryItem `json:"containsItems,omitempty"`
-}
-
-type MuseumItem struct {
-	ProcessedItem
-	Borrowing    bool  `json:"borrowing"`
-	DonationTime int64 `json:"donated_time"`
+	Position      int    `json:"position"`
+	ProgressType  string `json:"progress_type"`
+	InventoryType string `json:"inventory_type,omitempty"`
 }
 
 type ProcessedMuseumItem struct {
@@ -44,11 +37,6 @@ type MuseumSpecialStats struct {
 	Amount int `json:"amount"`
 }
 
-type MuseumMissing struct {
-	Main []string `json:"main"`
-	Max  []string `json:"max"`
-}
-
 type MuseumResult struct {
 	Value        int64                          `json:"value"`
 	Appraisal    bool                           `json:"appraisal"`
@@ -57,5 +45,4 @@ type MuseumResult struct {
 	Special      MuseumSpecialStats             `json:"special"`
 	Items        map[string]ProcessedMuseumItem `json:"items"`
 	SpecialItems []ProcessedMuseumItem          `json:"specialItems"`
-	Missing      MuseumMissing                  `json:"missing"`
 }

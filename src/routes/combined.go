@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"skycrypt/src/api"
-	"skycrypt/src/forensics"
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
 	"skycrypt/src/utility"
@@ -36,10 +35,6 @@ func registerCombined(humaAPI huma.API) {
 }
 
 func combinedResponse(reqCtx context.Context, uuid string, profileId string, enabledPacks []string) (*jsonOutput, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("handler.Combined")()
-	}
-
 	timeNow := time.Now()
 
 	// Check the cache under the request as given before resolving the player: a hit then needs no identity lookup,
@@ -92,5 +87,5 @@ func computeCombinedContext(ctx context.Context, mowojang *models.MowojangRespon
 		return nil, fmt.Errorf("failed to format members: %v", err)
 	}
 
-	return stats.GetCombinedContext(ctx, data.Mowojang, data.Profiles, data.Profile, data.Player, data.Member(), data.Museum(), members, enabledPacks)
+	return stats.GetCombined(data.Mowojang, data.Profile, data.Player, data.Member(), data.Museum(), members, enabledPacks)
 }

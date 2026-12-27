@@ -36,7 +36,7 @@ func TestActivePetStatsMatchesGetPets(t *testing.T) {
 
 	for _, active := range [][]bool{{false, false, false}, {true, false, false}, {false, true, true}} {
 		stats, score, ok := getActivePetStats(newMember(active...))
-		pets := GetPets(newMember(active...), &skycrypttypes.Profile{})
+		pets := GetPets(newMember(active...))
 
 		var wantStats map[string]float64
 		for _, pet := range pets.Pets {

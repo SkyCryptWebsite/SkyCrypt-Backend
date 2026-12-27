@@ -3,13 +3,9 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
-	"skycrypt/src/db"
-
-	"github.com/jackc/pgx/v5"
 	"github.com/klauspost/compress/gzip"
 )
 
@@ -25,8 +21,6 @@ func LoadProfiles(ctx context.Context, uuidText string) ([]byte, time.Time, bool
 	if pool == nil || err != nil {
 		return nil, time.Time{}, false
 	}
-	start := time.Now()
-	defer func() { db.RecordPostgresDependency(ctx, "blobs", "load_profiles", time.Since(start), nil) }()
 
 	var ids [][16]byte
 	var selected *[16]byte
@@ -135,14 +129,12 @@ func readBlob(ctx context.Context, profileText string, kind int16) ([]byte, time
 	if pool == nil || err != nil {
 		return nil, time.Time{}, false
 	}
-	start := time.Now()
 
 	var codec int32
 	var data []byte
 	var fetchedAt time.Time
 	err = pool.QueryRow(ctx, `SELECT codec, data, fetched_at FROM blobs WHERE profile_id = $1 AND kind = $2`, profileID, kind).
 		Scan(&codec, &data, &fetchedAt)
-	db.RecordPostgresDependency(ctx, "blobs", "load", time.Since(start), ignoreNoRows(err))
 	if err != nil {
 		return nil, time.Time{}, false
 	}
@@ -258,17 +250,15 @@ func LookupNames(ctx context.Context, uuids []string) map[string]string {
 	return names
 }
 
-// SaveResource stores a Hypixel resource body (skyblock items, collections). Only the parent fetches resources.
+// SaveResource stores a Hypixel resource body (skyblock items, collections).
 func SaveResource(ctx context.Context, name string, body []byte) {
 	pool := postgres()
 	if pool == nil || len(body) == 0 {
 		return
 	}
 	_, data := compress(0, body)
-	start := time.Now()
 	_, err := pool.Exec(ctx, `INSERT INTO resources (name, fetched_at, data) VALUES ($1, now(), $2)
 		ON CONFLICT (name) DO UPDATE SET fetched_at = excluded.fetched_at, data = excluded.data`, name, data)
-	db.RecordPostgresDependency(ctx, "resources", "upsert", time.Since(start), err)
 	if err != nil {
 		fmt.Printf("[STORE] could not store %s: %v\n", name, err)
 	}
@@ -286,11 +276,4 @@ func LoadResource(ctx context.Context, name string) ([]byte, bool) {
 	}
 	body, err := decompress(ctx, 0, data)
 	return body, err == nil
-}
-
-func ignoreNoRows(err error) error {
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	return err
 }

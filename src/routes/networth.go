@@ -3,12 +3,9 @@ package routes
 import (
 	"context"
 	"fmt"
-	"os"
 	"skycrypt/src/api"
 	"skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/models"
-	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"time"
 
@@ -16,7 +13,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/gofiber/fiber/v3"
 	jsoniter "github.com/json-iterator/go"
-	"go.uber.org/zap"
 )
 
 func registerNetworth(humaAPI huma.API) {
@@ -38,10 +34,6 @@ func registerNetworth(humaAPI huma.API) {
 }
 
 func networthResponse(reqCtx context.Context, uuid string, profileId string) (*jsonOutput, error) {
-	if utility.IsForensicsEnabled() {
-		defer forensics.TrackSpan("handler.Networth")()
-	}
-
 	timeNow := time.Now()
 
 	// Check the cache under the request as given before resolving the player: a hit then needs no identity lookup,
@@ -111,7 +103,6 @@ func profileNetworth(ctx context.Context, data *profileData) ([]byte, networthTo
 		}
 	}
 
-	start := time.Now()
 	var bankBalance float64
 	if data.Profile.Banking != nil && data.Profile.Banking.Balance != nil {
 		bankBalance = *data.Profile.Banking.Balance
@@ -123,26 +114,6 @@ func profileNetworth(ctx context.Context, data *profileData) ([]byte, networthTo
 	}
 
 	networth, nonCosmeticNetworth := calculator.GetNetworthAndNonCosmetic(skyhelpernetworthgo.NetworthOptions{OnlyNetworth: true})
-
-	if utility.IsForensicsEnabled() {
-		// Enough to explain a wrong number later: which prices, which data, and where the total came from.
-		categoryTotals := make(map[string]float64, len(networth.Types))
-		for categoryID, category := range networth.Types {
-			categoryTotals[categoryID] = category.Total
-		}
-		forensics.Logger.Info("networth_calculated",
-			telemetry.Context(ctx),
-			zap.String("uuid", data.Mowojang.UUID),
-			zap.String("profile_id", data.Profile.ProfileID),
-			zap.Float64("normal", networth.Networth),
-			zap.Float64("non_cosmetic", nonCosmeticNetworth.Networth),
-			zap.Int64("prices_updated_unix", int64(calculator.Prices["lastUpdated"])),
-			zap.Bool("stale_profile_data", api.ServedStale(ctx)),
-			zap.Any("category_totals", categoryTotals),
-			zap.Duration("duration", time.Since(start)),
-			zap.Int("pid", os.Getpid()),
-		)
-	}
 
 	var json = jsoniter.ConfigCompatibleWithStandardLibrary
 	payload, err := json.Marshal(fiber.Map{

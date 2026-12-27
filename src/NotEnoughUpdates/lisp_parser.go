@@ -142,7 +142,6 @@ func tokenize(input string) []string {
 	return strings.Fields(input)
 }
 
-// parse recursively parses tokens into a nested expression tree.
 func parse(tokens *[]string) (lispExpr, error) {
 	if len(*tokens) == 0 {
 		return nil, fmt.Errorf("unexpected EOF")
@@ -212,7 +211,6 @@ func evaluate(x lispExpr, scope *lispScope) (LispValue, error) {
 			return nil, fmt.Errorf("empty expression")
 		}
 
-		// Check for defun special form
 		if sym, ok := v[0].(string); ok && sym == "defun" {
 			name := v[1].(string)
 			params := v[2].([]lispExpr)

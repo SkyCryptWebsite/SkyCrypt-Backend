@@ -62,5 +62,4 @@ type SourceTab struct {
 
 type StripOptions struct {
 	Search bool
-	Nested bool
 }

@@ -4,22 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"skycrypt/src/db"
 	"skycrypt/src/security"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The store heals itself instead of staying off until a restart:
 //   - Postgres unreachable at boot: Start keeps retrying in the background.
-//   - Database dropped while running: the parent creates it again (with CREATEDB).
-//   - Tables dropped while running: the parent runs the migrations again.
+//   - Database dropped while running: the health check creates it again (with CREATEDB).
+//   - Tables dropped while running: the health check runs the migrations again.
 //
 // After the schema is recreated, numbered things cached in every process (stat key ids, dictionary ids, board
 // thresholds) mean something else, so each process drops them. Processes notice through the schema epoch: the time
@@ -31,12 +29,9 @@ const (
 )
 
 var (
-	databaseURL  string
-	workersOnce  sync.Once
-	watchOnce    sync.Once
-	checkSchema  = make(chan struct{}, 1)
-	schemaEpoch  atomic.Pointer[time.Time]
-	recoverMutex sync.Mutex
+	databaseURL string
+	checkSchema = make(chan struct{}, 1)
+	schemaEpoch atomic.Pointer[time.Time]
 )
 
 // Start connects to Postgres and starts the store. When that fails, the store is off until a background retry
@@ -44,9 +39,7 @@ var (
 func Start(url string) {
 	databaseURL = url
 	if err := start(); err != nil {
-		// Only the parent prints: children fail the same way (or wait on the parent's schema), and their watch turns
-		// them on once the parent's store is up.
-		Disable(err.Error(), false)
+		Disable(err.Error())
 		go retryStart()
 	}
 }
@@ -81,15 +74,13 @@ func retryStart() {
 	for {
 		time.Sleep(retryStartEvery)
 		if err := start(); err == nil {
-			if !fiber.IsChild() {
-				fmt.Println("[STORE] started after retrying")
-			}
+			fmt.Println("[STORE] started after retrying")
 			return
 		}
 	}
 }
 
-// requestSchemaCheck asks the parent's health check to look at the schema now, for example after a write found a
+// requestSchemaCheck asks the health check to look at the schema now, for example after a write found a
 // table missing.
 func requestSchemaCheck() {
 	select {
@@ -141,11 +132,8 @@ func resetCaches() {
 }
 
 // ensureSchema migrates again when the schema is gone or behind, and resets caches when it was recreated by
-// another process. Parent only.
+// another process.
 func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	recoverMutex.Lock()
-	defer recoverMutex.Unlock()
-
 	version, epoch, err := schemaState(ctx, pool)
 	if err != nil {
 		return err
@@ -191,27 +179,4 @@ func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 	}()
 	fmt.Printf("[STORE] schema v%d is back; data starts filling again as players are viewed\n", want)
 	return nil
-}
-
-// runChildWatch keeps a child's view of the store current: it turns the store on once the parent's schema is ready
-// and drops cached ids when the schema was recreated.
-func runChildWatch() {
-	for {
-		time.Sleep(healthCheckEvery)
-		pool := db.Postgres()
-		if pool == nil {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		version, epoch, err := schemaState(ctx, pool)
-		cancel()
-		if err != nil || version != latestVersion() {
-			continue
-		}
-		if epochChanged(epoch) {
-			resetCaches()
-			recordEpoch(epoch)
-		}
-		enabled.Store(true)
-	}
 }

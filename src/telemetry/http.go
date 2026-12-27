@@ -22,9 +22,8 @@ import (
 
 var propagator = propagation.TraceContext{}
 
-// RequestMiddleware traces and measures every request. It must run before the forensic middleware, whose logs then
-// carry the trace ID. With logRequests it also logs each request, for when the forensic middleware isn't there to.
-func RequestMiddleware(logRequests bool) fiber.Handler {
+// RequestMiddleware traces, measures and logs every request.
+func RequestMiddleware() fiber.Handler {
 	return func(c fiber.Ctx) error {
 		p := current.Load()
 		if p == nil {
@@ -64,9 +63,7 @@ func RequestMiddleware(logRequests bool) fiber.Handler {
 				recordError(span, err)
 			}
 		}
-		if logRequests {
-			logRequest(p, c, ctx, route, status, duration, err)
-		}
+		logRequest(p, c, ctx, route, status, duration, err)
 		return err
 	}
 }
@@ -78,7 +75,6 @@ func logRequest(p *pipeline, c fiber.Ctx, ctx context.Context, route string, sta
 	} else if status >= fiber.StatusBadRequest {
 		level = zapcore.WarnLevel
 	}
-	// Same names as the forensic middleware's record.
 	fields := []zap.Field{
 		Context(ctx),
 		zap.String("method", c.Method()),

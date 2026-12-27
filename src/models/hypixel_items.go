@@ -16,7 +16,7 @@ type HypixelItemsResponse struct {
 type HypixelItem struct {
 	Material          string                 `json:"material"`
 	ItemModel         string                 `json:"item_model,omitempty"`
-	Skin              skin                   `json:"skin,omitempty"`
+	Skin              skin                   `json:"skin"`
 	Name              string                 `json:"name"`
 	Category          string                 `json:"category"`
 	Rarity            string                 `json:"tier"`

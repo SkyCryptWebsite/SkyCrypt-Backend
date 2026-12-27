@@ -21,7 +21,7 @@ import (
 // A museum changes only when its owner donates, but the inventory response expires every five minutes, and each
 // rebuild decoded every museum entry again (its own gzipped NBT blob each), about half of an inventory build. The
 // built tab is kept in Redis under a hash of the museum's data, so a rebuild with an unchanged museum reads it
-// back, in whichever prefork process it runs. The TTL bounds how long a tab outlives a change the key can't see,
+// back. The TTL bounds how long a tab outlives a change the key can't see,
 // such as a refreshed item list.
 const (
 	museumTabCacheTTLSeconds = 60 * 60
@@ -72,31 +72,27 @@ func museumTabCacheKey(museum *skycrypttypes.Museum, enabledPacks []string) stri
 }
 
 // museumTab returns the museum tab of the inventory response as JSON, from the cache when the same museum was
-// built before. strip is how long stripping the items took, 0 on a cache hit.
-func museumTab(ctx context.Context, museum *skycrypttypes.Museum, enabledPacks []string) (body []byte, strip time.Duration, err error) {
+// built before.
+func museumTab(ctx context.Context, museum *skycrypttypes.Museum, enabledPacks []string) ([]byte, error) {
 	caching := museum != nil && processedResponseCacheEnabled()
 	var cacheKey string
 	if caching {
 		cacheKey = museumTabCacheKey(museum, enabledPacks)
 		if cached, err := db.GetBytesContext(ctx, cacheKey); err == nil && len(cached) > 0 && cached[0] == '{' {
-			return cached, 0, nil
+			return cached, nil
 		}
 	}
 
 	museumItems := statsItems.GetMuseum(museum, enabledPacks)
-	stripStart := time.Now()
-	strippedItems := statsItems.StripItems(&museumItems)
-	strip = time.Since(stripStart)
-
 	inventoryData := constants.INVENTORY["museum"]
-	body, err = marshalBody(models.Inventory{
+	body, err := marshalBody(models.Inventory{
 		Name:           inventoryData.Name,
 		Texture:        fmt.Sprintf("%s%s", utility.GetDomain(), inventoryData.Texture),
 		SeparatorAfter: inventoryData.SeparatorAfter,
-		Items:          strippedItems,
+		Items:          statsItems.StripItems(&museumItems),
 	})
 	if err != nil {
-		return nil, strip, err
+		return nil, err
 	}
 
 	if caching {
@@ -104,5 +100,5 @@ func museumTab(ctx context.Context, museum *skycrypttypes.Museum, enabledPacks [
 		defer cancel()
 		_ = db.SetContext(cacheCtx, cacheKey, body, museumTabCacheTTLSeconds)
 	}
-	return body, strip, nil
+	return body, nil
 }

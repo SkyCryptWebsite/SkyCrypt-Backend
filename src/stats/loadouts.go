@@ -68,7 +68,7 @@ func GetLoadouts(
 }
 
 func findLoadoutPet(userProfile *skycrypttypes.Member, petUUID string, petCtx *petProcessingContext) *models.StrippedPet {
-	if userProfile == nil || userProfile.Pets == nil || petUUID == "" {
+	if userProfile.Pets == nil || petUUID == "" {
 		return nil
 	}
 
@@ -101,9 +101,5 @@ func isConfiguredLoadout(loadout skycrypttypes.SavedLoadout) bool {
 }
 
 func stripLoadoutItems(items []models.ProcessedItem) []models.StrippedItem {
-	if items == nil {
-		return []models.StrippedItem{}
-	}
-
 	return statsItems.StripItems(&items)
 }

@@ -1,7 +1,7 @@
 package security
 
 import (
-	"errors"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -14,6 +14,22 @@ func RedactString(value string) string {
 		return value
 	}
 	return strings.ReplaceAll(value, key, redactedValue)
+}
+
+func RedactURL(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return "[REDACTED INVALID URL]"
+	}
+	query := parsed.Query()
+	for key := range query {
+		switch strings.ToLower(key) {
+		case "key", "api_key", "apikey", "token":
+			query.Set(key, "REDACTED")
+		}
+	}
+	parsed.RawQuery = query.Encode()
+	return RedactString(parsed.String())
 }
 
 func RedactError(err error) error {
@@ -33,8 +49,4 @@ func (err redactedError) Error() string {
 
 func (err redactedError) Unwrap() error {
 	return err.err
-}
-
-func (err redactedError) Is(target error) bool {
-	return errors.Is(err.err, target)
 }

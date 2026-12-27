@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestUniqueUnresolvedUUIDs(t *testing.T) {
@@ -20,23 +21,6 @@ func TestUniqueUnresolvedUUIDs(t *testing.T) {
 	}
 
 	got := uniqueUnresolvedUUIDs([]string{"", "a", "resolved", "a", "b", "b"}, resolved)
-	want := []string{"a", "b"}
-	if len(got) != len(want) {
-		t.Fatalf("len = %d, want %d: %v", len(got), len(want), got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got[%d] = %q, want %q: %v", i, got[i], want[i], got)
-		}
-	}
-}
-
-func TestUniqueUnresolvedUsernames(t *testing.T) {
-	usernames := map[string]string{
-		"resolved": "Resolved",
-	}
-
-	got := uniqueUnresolvedUsernames([]string{"", "a", "resolved", "a", "b", "b"}, usernames)
 	want := []string{"a", "b"}
 	if len(got) != len(want) {
 		t.Fatalf("len = %d, want %d: %v", len(got), len(want), got)
@@ -213,5 +197,20 @@ func TestKnownPlayersDoesNotWaitForMojang(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if after := calls.Load(); after != before {
 		t.Fatalf("asked Mojang %d more times about players already looked up", after-before)
+	}
+}
+
+// Fiber reuses the buffer a path parameter points into once the request is over.
+func TestSharedPlayerKeepsItsUUID(t *testing.T) {
+	const uuid = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	usernameLocalCache.Set("username:"+uuid, "Alice", time.Minute)
+	buffer := []byte(uuid)
+	player, err := resolvePlayerByUUIDShared(t.Context(), unsafe.String(&buffer[0], len(buffer)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(buffer, "bbbb")
+	if player.UUID != uuid {
+		t.Fatalf("the player's UUID became %s", player.UUID)
 	}
 }

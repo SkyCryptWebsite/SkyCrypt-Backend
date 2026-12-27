@@ -18,7 +18,6 @@ func GetProfile(profiles *models.HypixelProfilesResponse, profileId ...string) (
 		return nil, fmt.Errorf("%w: no profiles found", api.ErrProfileNotFound)
 	}
 
-	// If profileId is provided, search for it
 	if len(profileId) > 0 && profileId[0] != "" {
 		targetProfileId := profileId[0]
 		for _, profile := range profiles.Profiles {
@@ -29,7 +28,6 @@ func GetProfile(profiles *models.HypixelProfilesResponse, profileId ...string) (
 		return nil, fmt.Errorf("%w: profile with ID %s not found", api.ErrProfileNotFound, targetProfileId)
 	}
 
-	// If no profileId provided, return the selected profile or the first profile
 	for _, profile := range profiles.Profiles {
 		if profile.Selected {
 			return &profile, nil
@@ -60,10 +58,6 @@ func FormatProfiles(profiles *models.HypixelProfilesResponse) []*models.Profiles
 	}
 
 	return profileStats
-}
-
-func FormatMembers(profile *skycrypttypes.Profile) ([]*models.MemberStats, error) {
-	return FormatMembersContext(context.Background(), profile)
 }
 
 // FormatMembersContext lists the profile's members with their names. Players in known already have a name and are

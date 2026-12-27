@@ -59,8 +59,7 @@ func GetFarming(userProfile *skycrypttypes.Member, skillGearItems []models.Proce
 
 	contestsAttended := 0
 	for contestId, contestData := range userProfile.JacobsContest.Contests {
-		isValid := contestData.Collected > 100
-		if !isValid {
+		if contestData.Collected <= 100 {
 			continue
 		}
 

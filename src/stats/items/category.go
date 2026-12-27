@@ -42,11 +42,6 @@ func (s itemSorter) Less(i, j int) bool {
 		return bIndex < aIndex
 	}
 
-	// aID, bID := GetId(a), GetId(b)
-	// if aID != bID {
-	// 	return strings.Compare(aID, bID) < 0
-	// }
-
 	aCategory := getPrimaryCategory(a)
 	bCategory := getPrimaryCategory(b)
 	if aCategory != bCategory {
@@ -64,10 +59,8 @@ func GetCategory(allItems []models.ProcessedItem, category string) []models.Proc
 	var output []models.ProcessedItem
 
 	for _, item := range allItems {
-		if item.Categories != nil {
-			if slices.Contains(item.Categories, category) {
-				output = append(output, item)
-			}
+		if slices.Contains(item.Categories, category) {
+			output = append(output, item)
 		}
 	}
 
@@ -84,26 +77,6 @@ func GetCategory(allItems []models.ProcessedItem, category string) []models.Proc
 
 func GetWeapons(allItems []models.ProcessedItem) models.WeaponsResult {
 	weapons := GetCategory(allItems, "weapon")
-
-	countsOfID := make(map[string]int)
-	for _, weapon := range weapons {
-		id := GetId(weapon)
-		countsOfID[id]++
-	}
-
-	// var filteredWeapons []models.ProcessedItem
-	// itemCounts := make(map[string]int)
-
-	// for _, weapon := range weapons {
-	// 	id := GetId(weapon)
-	// 	itemCounts[id]++
-
-	// 	if itemCounts[id] <= 2 {
-	// 		filteredWeapons = append(filteredWeapons, weapon)
-	// 	}
-	// }
-
-	// weapons = filteredWeapons
 
 	swords := GetCategory(allItems, "sword")
 	var highestPriorityWeapon *models.ProcessedItem

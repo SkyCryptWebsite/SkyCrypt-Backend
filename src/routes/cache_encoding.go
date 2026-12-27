@@ -16,8 +16,7 @@ import (
 
 // Cached responses are stored gzip-compressed with their ETag, so a cache hit sends the stored bytes as they are
 // instead of compressing a multi-MB body again, and answers a matching If-None-Match with a 304 without reading the
-// body. An entry is cachedResponseMagic, the uvarint length of the ETag, the ETag, then the gzip stream. Entries
-// written before this format are plain JSON and still read.
+// body. An entry is cachedResponseMagic, the uvarint length of the ETag, the ETag, then the gzip stream.
 const cachedResponseMagic = "\x00skr1"
 
 var errBadCachedResponse = errors.New("bad cached response entry")
@@ -50,17 +49,16 @@ func encodeCachedResponse(body []byte) []byte {
 	return out.Bytes()
 }
 
-// cachedResponse is a response cache entry: gzipped is nil for an entry in the old plain format.
+// cachedResponse is a decoded response cache entry.
 type cachedResponse struct {
 	etag    string
 	gzipped []byte
-	plain   []byte
 }
 
 func decodeCachedResponse(entry []byte) (cachedResponse, error) {
 	rest, ok := bytes.CutPrefix(entry, []byte(cachedResponseMagic))
 	if !ok {
-		return cachedResponse{plain: entry}, nil
+		return cachedResponse{}, errBadCachedResponse
 	}
 	length, n := binary.Uvarint(rest)
 	if n <= 0 || uint64(len(rest)-n) < length {
@@ -71,9 +69,6 @@ func decodeCachedResponse(entry []byte) (cachedResponse, error) {
 
 // body returns the uncompressed body.
 func (r cachedResponse) body() ([]byte, error) {
-	if r.gzipped == nil {
-		return r.plain, nil
-	}
 	reader, err := gzip.NewReader(bytes.NewReader(r.gzipped))
 	if err != nil {
 		return nil, err

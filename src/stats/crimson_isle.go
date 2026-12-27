@@ -13,10 +13,6 @@ import (
 )
 
 func GetKuudraCompletions(userProfile *skycrypttypes.Member) int {
-	if userProfile.CrimsonIsle.Kuudra == nil {
-		return 0
-	}
-
 	kills := 0
 	for kuudraId, kuudrakills := range userProfile.CrimsonIsle.Kuudra {
 		if kuudraId == "total" || strings.HasPrefix(kuudraId, "highest") {

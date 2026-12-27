@@ -1,11 +1,9 @@
 package stats
 
 import (
-	"fmt"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	stats "skycrypt/src/stats/leveling"
-	"skycrypt/src/utility"
 	"slices"
 	"strings"
 
@@ -51,9 +49,8 @@ func GetSkills(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile
 
 			capValue := skillLevelCaps[skill]
 			extra := &stats.ExtraSkillData{
-				Type:    skill,
-				Texture: fmt.Sprintf("%s%s", utility.GetDomain(), constants.SKILL_ICONS[skill]),
-				Cap:     &capValue,
+				Type: skill,
+				Cap:  &capValue,
 			}
 
 			output.Skills[skill] = stats.GetLevelByXp(int(experience), extra)

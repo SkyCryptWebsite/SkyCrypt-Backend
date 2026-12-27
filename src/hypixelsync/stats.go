@@ -20,7 +20,7 @@ const (
 
 var outcomeNames = [outcomeCount]string{"stored", "older than 24h", "success: false", "failed"}
 
-// receiveStats counts received items by endpoint and outcome between summaries. Only the parent's workers write it.
+// receiveStats counts received items by endpoint and outcome between summaries.
 type receiveStats struct {
 	mu     sync.Mutex
 	counts map[string]*[outcomeCount]int

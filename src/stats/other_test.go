@@ -88,7 +88,7 @@ func TestCollectionAmountsOfPendingNames(t *testing.T) {
 	}}
 	member := profile.Members["a"]
 	names := memberUsernameMap([]*models.MemberStats{{UUID: "a", Name: "Ann"}, {UUID: "b"}})
-	got := getCollectionsWithUsernames(&member, profile, names).Categories["FARMING"].Items[0].Amounts
+	got := GetCollections(&member, profile, names).Categories["FARMING"].Items[0].Amounts
 	want := []models.CollectionCategoryItemAmount{{Username: "Ann", Amount: 3}, {UUID: "b", Amount: 2}, {Username: "Unknown", Amount: 1}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("amounts = %+v, want %+v", got, want)

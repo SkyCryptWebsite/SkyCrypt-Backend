@@ -79,7 +79,6 @@ func start(t *testing.T, endpoint string) {
 		if pipe := stdoutPipe.Swap(nil); pipe != nil {
 			_ = pipe.writer.Close()
 		}
-		realStdout.Store(nil)
 		secrets.Store(nil)
 	})
 	Init()
@@ -89,10 +88,10 @@ func TestOffWithoutEndpoint(t *testing.T) {
 	stdout, logOutput := os.Stdout, log.Writer()
 	start(t, "")
 
-	if Enabled() || Core() != nil {
+	if current.Load() != nil {
 		t.Error("telemetry is on without an endpoint")
 	}
-	if os.Stdout != stdout || Stdout() != stdout || log.Writer() != logOutput {
+	if os.Stdout != stdout || log.Writer() != logOutput {
 		t.Error("output was replaced while telemetry is off")
 	}
 	Logger().Info("goes nowhere", Context(t.Context()))
@@ -121,7 +120,7 @@ func TestOffWithoutEndpoint(t *testing.T) {
 
 func TestInvalidEndpointStaysOff(t *testing.T) {
 	start(t, "skycrypt-hyperdx:4318")
-	if Enabled() {
+	if current.Load() != nil {
 		t.Error("telemetry is on with an endpoint that isn't a URL")
 	}
 }
@@ -146,7 +145,7 @@ func TestExport(t *testing.T) {
 	client := &http.Client{Transport: FrontendTransport()}
 
 	app := fiber.New()
-	app.Use(RequestMiddleware(true))
+	app.Use(RequestMiddleware())
 	app.Get("/api/stats/:name", func(c fiber.Ctx) error {
 		ctx := c.Context()
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL+"/v2/player?key=visitor-secret", nil)
@@ -212,7 +211,7 @@ func TestOnlyFrontendContinuesTraces(t *testing.T) {
 	start(t, received.URL)
 
 	app := fiber.New()
-	app.Use(RequestMiddleware(false))
+	app.Use(RequestMiddleware())
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("traceparent", traceparent)
 	if _, err := app.Test(req); err != nil {
@@ -229,7 +228,7 @@ func TestRequestStatus(t *testing.T) {
 	start(t, received.URL)
 
 	app := fiber.New()
-	app.Use(RequestMiddleware(true))
+	app.Use(RequestMiddleware())
 	app.Get("/teapot", func(fiber.Ctx) error { return fiber.NewError(http.StatusTeapot, "short and stout") })
 	for _, path := range []string{"/teapot", "/no/such/route"} {
 		if _, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil)); err != nil {
@@ -262,7 +261,7 @@ func TestDeadCollector(t *testing.T) {
 			}
 
 			app := fiber.New()
-			app.Use(RequestMiddleware(true))
+			app.Use(RequestMiddleware())
 			app.Get("/", func(c fiber.Ctx) error {
 				for range 3 * logQueueSize {
 					Logger().Debug("fills the queue")

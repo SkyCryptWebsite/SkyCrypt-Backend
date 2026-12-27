@@ -12,9 +12,8 @@ import (
 )
 
 type entry[T any] struct {
-	value        T
-	expiresAt    time.Time
-	refreshAfter time.Time
+	value     T
+	expiresAt time.Time
 	// element is the key's place in the insertion order, so deleting an entry also drops it from the order.
 	element *list.Element
 }
@@ -24,7 +23,6 @@ type LocalCache[T any] struct {
 	values map[string]entry[T]
 	// order holds keys oldest first; a full cache evicts from the front.
 	order      *list.List
-	refreshing map[string]struct{}
 	maxEntries int
 	// lastPressurePrune spaces out halving the cache under memory pressure.
 	lastPressurePrune time.Time
@@ -33,20 +31,15 @@ type LocalCache[T any] struct {
 // pressurePruneInterval keeps memory pressure from halving the cache on every insert.
 const pressurePruneInterval = 5 * time.Second
 
-func NewLocalCache[T any](maxEntries ...int) *LocalCache[T] {
-	max := 1024
-	if len(maxEntries) > 0 && maxEntries[0] > 0 {
-		max = maxEntries[0]
-	}
+func NewLocalCache[T any](maxEntries int) *LocalCache[T] {
 	return &LocalCache[T]{
 		values:     make(map[string]entry[T]),
 		order:      list.New(),
-		refreshing: make(map[string]struct{}),
-		maxEntries: max,
+		maxEntries: maxEntries,
 	}
 }
 
-func (c *LocalCache[T]) Get(key string) (T, bool, bool) {
+func (c *LocalCache[T]) Get(key string) (T, bool) {
 	now := time.Now()
 
 	c.mu.RLock()
@@ -55,7 +48,7 @@ func (c *LocalCache[T]) Get(key string) (T, bool, bool) {
 
 	var zero T
 	if !ok {
-		return zero, false, false
+		return zero, false
 	}
 	if now.After(item.expiresAt) {
 		c.mu.Lock()
@@ -63,17 +56,14 @@ func (c *LocalCache[T]) Get(key string) (T, bool, bool) {
 			c.deleteLocked(key, latest)
 		}
 		c.mu.Unlock()
-		return zero, false, false
+		return zero, false
 	}
 
-	return item.value, true, now.After(item.refreshAfter)
+	return item.value, true
 }
 
-func (c *LocalCache[T]) Set(key string, value T, ttl time.Duration, refreshAfter time.Duration) {
+func (c *LocalCache[T]) Set(key string, value T, ttl time.Duration) {
 	now := time.Now()
-	if refreshAfter <= 0 || refreshAfter > ttl {
-		refreshAfter = ttl
-	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -84,7 +74,7 @@ func (c *LocalCache[T]) Set(key string, value T, ttl time.Duration, refreshAfter
 		c.dropExpiredLocked(now)
 		c.pruneToLocked(c.maxEntries / 2)
 	}
-	if !exists && c.maxEntries > 0 && len(c.values) >= c.maxEntries {
+	if !exists && len(c.values) >= c.maxEntries {
 		c.pruneToLocked(c.maxEntries - 1)
 	}
 
@@ -93,34 +83,15 @@ func (c *LocalCache[T]) Set(key string, value T, ttl time.Duration, refreshAfter
 		element = c.order.PushBack(key)
 	}
 	c.values[key] = entry[T]{
-		value:        value,
-		expiresAt:    now.Add(ttl),
-		refreshAfter: now.Add(refreshAfter),
-		element:      element,
+		value:     value,
+		expiresAt: now.Add(ttl),
+		element:   element,
 	}
-}
-
-func (c *LocalCache[T]) StartRefresh(key string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _, ok := c.refreshing[key]; ok {
-		return false
-	}
-	c.refreshing[key] = struct{}{}
-	return true
-}
-
-func (c *LocalCache[T]) FinishRefresh(key string) {
-	c.mu.Lock()
-	delete(c.refreshing, key)
-	c.mu.Unlock()
 }
 
 func (c *LocalCache[T]) deleteLocked(key string, item entry[T]) {
 	delete(c.values, key)
-	if item.element != nil {
-		c.order.Remove(item.element)
-	}
+	c.order.Remove(item.element)
 }
 
 func (c *LocalCache[T]) dropExpiredLocked(now time.Time) {
@@ -145,15 +116,8 @@ func (c *LocalCache[T]) SweepExpiredEvery(interval time.Duration) {
 
 // pruneToLocked evicts the oldest entries until at most target remain.
 func (c *LocalCache[T]) pruneToLocked(target int) {
-	if target < 0 {
-		target = 0
-	}
 	for len(c.values) > target {
-		oldest := c.order.Front()
-		if oldest == nil {
-			return
-		}
-		key := oldest.Value.(string)
+		key := c.order.Front().Value.(string)
 		c.deleteLocked(key, c.values[key])
 	}
 }

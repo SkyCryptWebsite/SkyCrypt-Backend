@@ -23,7 +23,6 @@ func (i *NEUBestiaryRawIslandData) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	// If HasSubcategories, find all subcategories
 	if i.HasSubcategories {
 		var raw map[string]json.RawMessage
 		if err := json.Unmarshal(data, &raw); err != nil {
@@ -31,7 +30,6 @@ func (i *NEUBestiaryRawIslandData) UnmarshalJSON(data []byte) error {
 		}
 		i.SubcategoryIslands = make(map[string]NEUBestiaryRawIslandData)
 		for k, v := range raw {
-			// skip known fields
 			if k == "name" || k == "icon" || k == "mobs" || k == "hasSubcategories" {
 				continue
 			}
@@ -46,19 +44,17 @@ func (i *NEUBestiaryRawIslandData) UnmarshalJSON(data []byte) error {
 }
 
 type NEUBestiaryRawIslandIcon struct {
-	SkullOwner string `json:"skullOwner"`
-	Texture    string `json:"texture"`
-	Item       string `json:"item"`
+	Texture string `json:"texture"`
+	Item    string `json:"item"`
 }
 
 type NEUBestiaryRawMob struct {
-	Name       string   `json:"name"`
-	Item       string   `json:"item,omitempty"`
-	SkullOwner string   `json:"skullOwner,omitempty"`
-	Texture    string   `json:"texture,omitempty"`
-	Cap        int      `json:"cap"`
-	Mobs       []string `json:"mobs"`
-	Bracket    int      `json:"bracket"`
+	Name    string   `json:"name"`
+	Item    string   `json:"item,omitempty"`
+	Texture string   `json:"texture,omitempty"`
+	Cap     int      `json:"cap"`
+	Mobs    []string `json:"mobs"`
+	Bracket int      `json:"bracket"`
 }
 
 type NEUBestiaryRaw struct {
@@ -91,20 +87,20 @@ func (n *NEUBestiaryRaw) UnmarshalJSON(data []byte) error {
 }
 
 type BestiaryConstants struct {
-	Brackets map[string][]int            `json:"brackets"`
-	Islands  map[string]BestiaryCategory `json:"islands"`
+	Brackets map[string][]int
+	Islands  map[string]BestiaryCategory
 }
 
 type BestiaryCategory struct {
-	Name    string        `json:"name"`
-	Texture string        `json:"texture"`
-	Mobs    []BestiaryMob `json:"mobs"`
+	Name    string
+	Texture string
+	Mobs    []BestiaryMob
 }
 
 type BestiaryMob struct {
-	Name    string   `json:"name"`
-	Texture string   `json:"texture"`
-	Cap     int      `json:"cap"`
-	Mobs    []string `json:"mobs"`
-	Bracket int      `json:"bracket"`
+	Name    string
+	Texture string
+	Cap     int
+	Mobs    []string
+	Bracket int
 }

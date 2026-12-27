@@ -1,12 +1,10 @@
 package stats
 
 import (
-	"context"
 	"fmt"
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
@@ -19,21 +17,6 @@ import (
 
 func GetCombined(
 	mowojang *models.MowojangResponse,
-	profiles *models.HypixelProfilesResponse,
-	profile *skycrypttypes.Profile,
-	player *skycrypttypes.Player,
-	userProfile *skycrypttypes.Member,
-	museum *skycrypttypes.Museum,
-	members []*models.MemberStats,
-	enabledPacks []string,
-) (*models.CombinedOutput, error) {
-	return GetCombinedContext(context.Background(), mowojang, profiles, profile, player, userProfile, museum, members, enabledPacks)
-}
-
-func GetCombinedContext(
-	ctx context.Context,
-	mowojang *models.MowojangResponse,
-	profiles *models.HypixelProfilesResponse,
 	profile *skycrypttypes.Profile,
 	player *skycrypttypes.Player,
 	userProfile *skycrypttypes.Member,
@@ -122,11 +105,6 @@ func GetCombinedContext(
 	equipmentWardrobeSlice := make([]models.ProcessedItem, (maxEquipmentWardrobeIndex+1)*4)
 	neuItemCache := map[string]models.NEUItem{}
 
-	timeNow := time.Now()
-	var itemProcessingStats *statsItems.ItemProcessingStats
-	if statsItems.ItemProcessingDebugEnabled() {
-		itemProcessingStats = statsItems.NewItemProcessingStats("combined", mowojang.UUID, profile.ProfileID, enabledPacks)
-	}
 	toProcess := make([]processedInventory, 0, len(specifiedInventories))
 	for inventoryId := range specifiedInventories {
 		invType := decodedItems.Types[inventoryId]
@@ -145,7 +123,7 @@ func GetCombinedContext(
 	// In a fixed order: which of two equal items the gear sections pick depends on it, and map order changed the
 	// pick, and the response's ETag, from one build to the next.
 	slices.SortFunc(toProcess, func(a, b processedInventory) int { return strings.Compare(a.id, b.id) })
-	processedByInventory := processInventories(toProcess, neuItemCache, itemProcessingStats, enabledPacks)
+	processedByInventory := processInventories(toProcess, neuItemCache, enabledPacks)
 	for _, inventory := range processedByInventory {
 		inventoryId, processed := inventory.id, inventory.processed
 
@@ -179,14 +157,9 @@ func GetCombinedContext(
 	processedItems["equipment_wardrobe"] = equipmentWardrobeSlice
 	skillGearItems = append(skillGearItems, statsItems.GetOwnedMuseumSkillGear(museum, enabledPacks)...)
 
-	itemProcessingDuration := time.Since(timeNow)
-	if itemProcessingStats != nil {
-		itemProcessingStats.LogIfEnabled(itemProcessingDuration)
-	}
-
 	gear := GetGear(processedItems, allItems)
-	accessories := GetAccessories(userProfile, processedItems, enabledPacks)
-	pets := GetPets(userProfile, profile)
+	accessories := GetAccessories(userProfile, processedItems)
+	pets := GetPets(userProfile)
 	loadouts := GetLoadouts(
 		member.Loadout,
 		armorSets,
@@ -206,7 +179,7 @@ func GetCombinedContext(
 	slayer := GetSlayers(userProfile)
 	minions := GetMinions(profile)
 	bestiary := GetBestiary(userProfile)
-	collections := getCollectionsWithUsernames(userProfile, profile, memberUsernameMap(members))
+	collections := GetCollections(userProfile, profile, memberUsernameMap(members))
 	crimsonIsle := GetCrimsonIsle(userProfile)
 	rift := GetRift(userProfile, processedItems)
 	misc := GetMisc(userProfile, profile, player)
@@ -239,9 +212,6 @@ func GetCombinedContext(
 func memberUsernameMap(members []*models.MemberStats) map[string]string {
 	usernames := make(map[string]string, len(members))
 	for _, member := range members {
-		if member == nil || member.UUID == "" {
-			continue
-		}
 		usernames[member.UUID] = member.Name
 	}
 	return usernames
@@ -253,15 +223,14 @@ type processedInventory struct {
 	processed []models.ProcessedItem
 }
 
-// processInventories processes each inventory's items, one inventory per core at a time. On one core (a prefork
-// child), or while item processing stats are on, which aren't safe for concurrent use, it runs them one after
-// another with one NEU cache, as before.
-func processInventories(inventories []processedInventory, neuItemCache map[string]models.NEUItem, itemStats *statsItems.ItemProcessingStats, enabledPacks []string) []processedInventory {
+// processInventories processes each inventory's items, one inventory per core at a time. On one core it
+// runs them one after another with one NEU cache.
+func processInventories(inventories []processedInventory, neuItemCache map[string]models.NEUItem, enabledPacks []string) []processedInventory {
 	process := func(inventory *processedInventory, cache map[string]models.NEUItem) {
-		inventory.processed = statsItems.ProcessItemsWithNEUCacheAndStats(inventory.items, inventory.id, cache, itemStats, enabledPacks)
+		inventory.processed = statsItems.ProcessItemsWithNEUCache(inventory.items, inventory.id, cache, enabledPacks)
 	}
 
-	if runtime.GOMAXPROCS(0) == 1 || itemStats != nil || len(inventories) < 2 {
+	if runtime.GOMAXPROCS(0) == 1 || len(inventories) < 2 {
 		for i := range inventories {
 			process(&inventories[i], neuItemCache)
 		}

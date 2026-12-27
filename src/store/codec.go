@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 
 	"github.com/klauspost/compress/gzip"
@@ -111,6 +113,44 @@ func unwrapGzipBase64(content []byte) ([]byte, byte, bool) {
 		return nil, 0, false
 	}
 	return payload, marker, true
+}
+
+// CheckInflated returns an error when the gzipped strings in a JSON body unpack to more than limit bytes together.
+// Everything that reads a body unpacks them in memory, and 2 KB can hold 1 GB, so bodies from outside are checked first.
+func CheckInflated(body []byte, limit int64) error {
+	reader := gzipReaderPool.Get().(*gzip.Reader)
+	defer gzipReaderPool.Put(reader)
+	for i := 0; i < len(body); i++ {
+		if body[i] != '"' {
+			continue
+		}
+		end, err := skipString(body, i)
+		if err != nil {
+			return err
+		}
+		text := body[i+1 : end-1]
+		if bytes.ContainsAny(text, "\\\r\n") {
+			var unescaped string
+			if err := json.Unmarshal(body[i:end], &unescaped); err != nil {
+				return err
+			}
+			// Base64 decoders skip line breaks, also inside the magic bytes.
+			text = []byte(strings.NewReplacer("\r", "", "\n", "").Replace(unescaped))
+		}
+		i = end - 1
+		if !bytes.HasPrefix(text, []byte(gzipMagic)) {
+			continue
+		}
+		if err := reader.Reset(base64.NewDecoder(base64.StdEncoding, bytes.NewReader(text))); err != nil {
+			continue
+		}
+		// An error means a broken stream, which its readers refuse too. What came before it still counts.
+		n, _ := io.Copy(io.Discard, io.LimitReader(reader, limit+1))
+		if limit -= n; limit < 0 {
+			return errors.New("the inventories unpack to more than the limit")
+		}
+	}
+	return nil
 }
 
 func appendBase64(out, data []byte, marker byte) []byte {
@@ -231,25 +271,4 @@ func gzipWriter(level int) *gzip.Writer {
 func putGzipWriter(level int, writer *gzip.Writer) {
 	pool, _ := gzipWriterPools.Load(level)
 	pool.(*sync.Pool).Put(writer)
-}
-
-// SameContent reports whether two containers hold the same JSON and payloads. The marker bytes may differ: a payload
-// re-gzipped by Unpack can end up without base64 padding, so the escaped-padding marker has nothing to record.
-func SameContent(a, b []byte) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		x, y := a[i], b[i]
-		if x == markerEscaped {
-			x = markerPlain
-		}
-		if y == markerEscaped {
-			y = markerPlain
-		}
-		if x != y {
-			return false
-		}
-	}
-	return true
 }

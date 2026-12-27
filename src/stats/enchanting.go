@@ -10,10 +10,6 @@ import (
 )
 
 func getGame(gameData *skycrypttypes.ExperimentationGame, gameId string) []models.EnchantingGame {
-	if gameData == nil {
-		gameData = &skycrypttypes.ExperimentationGame{}
-	}
-
 	var output []models.EnchantingGame
 	for index, tier := range constants.EXPERIMENTS.Tiers {
 		attempts := gameData.Attempts[index]

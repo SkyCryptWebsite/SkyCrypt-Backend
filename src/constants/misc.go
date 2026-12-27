@@ -48,32 +48,12 @@ var ESSENCE = map[string]essence{
 	},
 }
 
-var RACE_NAMES = map[string]string{
-	"crystal_core":    "Crystal Core",
-	"giant_mushroom":  "Giant Mushroom",
-	"precursor_ruins": "Precursor Ruins",
-	"foraging_race":   "Foraging",
-	"end_race":        "End",
-	"chicken_race_2":  "Chicken",
-	"rift_race":       "Rift",
-}
-
 var PROFILE_UPGRADES = map[string]int{
 	"island_size":     10,
 	"minion_slots":    5,
 	"guests_count":    5,
 	"coop_slots":      3,
 	"coins_allowance": 5,
-}
-
-var CLAIMABLE_ITEMS = map[string]string{
-	"claimed_potato_talisman":       "Potato Talisman",
-	"claimed_potato_basket":         "Potato Basket",
-	"claim_potato_war_silver_medal": "Silver Medal (Potato War)",
-	"claim_potato_war_crown":        "Crown (Potato War)",
-	"skyblock_free_cookie":          "Free Booster Cookie",
-	"claimed_century_cake":          "Century Cake",
-	"claimed_century_cake200":       "Century Cake (Year 200)",
 }
 
 var BANK_COOLDOWN = map[int]string{
@@ -89,6 +69,8 @@ type consumableData struct {
 	MaxAmount int
 }
 
+// Hypixel's API doesn't return Vial of Venom, Festering Maggot, Spotlite, Dwarven O's Ore Oats, Block Bran, Gemstone
+// Grahams and Metallic Minis, Brain Food (max 5 each), Filled Rosewater Flask (max 10) or Moby-Duck (max 1).
 var CONSUMABLES = []consumableData{
 	{
 		Name:    "Teleporter Pill",
@@ -141,22 +123,6 @@ var CONSUMABLES = []consumableData{
 		},
 		MaxAmount: 5,
 	},
-	/*{
-		Name:    "Vial of Venom",
-		Texture: "/api/item/VIAL_OF_VENOM",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Festering Maggot",
-		Texture: "/api/item/FESTERING_MAGGOT",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-		},
-		MaxAmount: 5,
-	},*/
 	{
 		Name:    "Refined Dark Cacao Truffles Consumed",
 		Texture: "/api/item/REFINED_DARK_CACAO_TRUFFLE",
@@ -165,75 +131,4 @@ var CONSUMABLES = []consumableData{
 		},
 		MaxAmount: 5,
 	},
-	/*{
-		Name:    "Spotlite",
-		Texture: "/api/item/SPOTLITE",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Dwarven O's Ore Oats",
-		Texture: "/api/item/DWARVEN_OS_ORE_OATS",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Dwarven O's Block Bran",
-		Texture: "/api/item/DWARVEN_OS_BLOCK_BRAN",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Dwarven O's Gemstone Grahams",
-		Texture: "/api/item/DWARVEN_OS_GEMSTONE_GRAHAMS",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Dwarven O's Metallic Minis",
-		Texture: "/api/item/DWARVEN_OS_METALLIC_MINIS",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Moby-Duck: Collector's Edition",
-		Texture: "/api/item/MOBY_DUCK",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 1,
-	},*/
-	/*{
-		Name:    "Brain Food",
-		Texture: "/api/item/BRAIN_FOOD",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 5,
-	},*/
-	/*{
-		Name:    "Filled Rosewater Flask",
-		Texture: "/api/item/FILLED_ROSEWATER_FLASK",
-		Amount: func(userProfile *skycrypttypes.Member) int {
-			// INFO: Missing from the API
-			return 0
-		},
-		MaxAmount: 10,
-	},*/
 }

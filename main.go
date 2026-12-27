@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime"
 	"runtime/debug"
 	"skycrypt/src"
 	"skycrypt/src/db"
-	"skycrypt/src/forensics"
 	"skycrypt/src/hypixelsync"
 	"skycrypt/src/routes"
 	"skycrypt/src/security"
@@ -37,41 +35,11 @@ func main() {
 	telemetry.Init()
 	defer telemetry.Shutdown()
 
-	configureMemoryLimit(preforkEnabled())
+	configureMemoryLimit()
 
-	if utility.IsForensicsEnabled() {
-		// ========== FORENSIC LOGGING INIT (MUST BE FIRST) ==========
-		forensics.InitLogger()
-		defer forensics.Sync()
-
-		forensics.InitErrorTracker()
-		forensics.InitCriticalPathAnalyzer()
-		forensics.InitNPlus1Detector()
-		forensics.EnableContentionProfiles()
-
-		forensics.Logger.Info("application_starting",
-			zap.String("phase", "init"),
-		)
-
-		runtimeMonitor := forensics.NewRuntimeMonitor()
-		go runtimeMonitor.Start()
-		go forensics.StartResourceMonitor()
-		go forensics.GlobalErrorTracker.StartPeriodicSummary()
-		go forensics.GlobalCPAnalyzer.StartPeriodicReport()
-		go forensics.GlobalNPlus1Detector.CleanupOldPatterns()
-		go forensics.LogCacheStatsPeriodically(nil)
-		// ========== END FORENSIC LOGGING INIT ==========
-	}
-
-	err = src.SetupApplication(preforkEnabled())
+	err = src.SetupApplication()
 	if err != nil {
-		if utility.IsForensicsEnabled() {
-			// Not PrintFatal: that exits at once, before the deferred flushes. The panic below ends the process.
-			forensics.PrintError(fmt.Sprintf("Application setup failed: %v", err), zap.Error(err))
-		} else {
-			telemetry.Logger().Error("Application setup failed", zap.Error(err))
-		}
-
+		telemetry.Logger().Error("Application setup failed", zap.Error(err))
 		panic(err)
 	}
 
@@ -79,17 +47,9 @@ func main() {
 	// over 1 MB. Responses stay unlimited.
 	fasthttp.SetBodySizePoolLimit(1<<20, -1)
 
-	prefork := preforkEnabled()
 	app := fiber.New(newAppConfig())
 
-	if telemetry.Enabled() {
-		app.Use(telemetry.RequestMiddleware(!utility.IsForensicsEnabled()))
-	}
-
-	// ========== FORENSIC REQUEST TRACING (MUST BE BEFORE RECOVER) ==========
-	if utility.IsForensicsEnabled() {
-		app.Use(forensics.RequestTracingMiddleware())
-	}
+	app.Use(telemetry.RequestMiddleware())
 
 	app.Use(newRecoverMiddleware())
 	app.Use(cors.New())
@@ -97,13 +57,9 @@ func main() {
 	src.SetupRoutes(app)
 
 	shutdownDone := make(chan struct{})
-	if !prefork || fiber.IsChild() {
-		go shutdownOnSignal(app, shutdownDone)
-	} else {
-		close(shutdownDone)
-	}
+	go shutdownOnSignal(app, shutdownDone)
 
-	if err := app.Listen(":"+listenPort(), fiber.ListenConfig{EnablePrefork: prefork}); err != nil {
+	if err := app.Listen(":" + listenPort()); err != nil {
 		panic(err)
 	}
 
@@ -128,8 +84,8 @@ func newAppConfig() fiber.Config {
 		ReadTimeout:               15 * time.Second,
 		WriteTimeout:              30 * time.Second,
 		IdleTimeout:               120 * time.Second,
-		// Fiber's default is 256K open connections per process. Keep-alive connections each hold their buffers, so
-		// a child stops accepting long before that would exhaust its memory share.
+		// Fiber's default is 256K open connections. Keep-alive connections each hold their buffers, so the server stops
+		// accepting long before that would exhaust its memory.
 		Concurrency: 16 << 10,
 		// Decode route parameters, so a search for "giant sword" doesn't reach the handler as "giant%20sword".
 		UnescapePath: true,
@@ -153,15 +109,11 @@ func newRecoverMiddleware() fiber.Handler {
 			stack := debug.Stack()
 			panicDetail := security.RedactString(fmt.Sprintf("%v", err))
 			redactedStack := security.RedactString(string(stack))
-			redactedURL := forensics.RedactURL(c.OriginalURL())
+			redactedURL := security.RedactURL(c.OriginalURL())
 			// To stderr, which telemetry doesn't export line by line: the record below has it in one piece.
 			fmt.Fprintf(os.Stderr, "\033[31m\n========== FATAL PANIC ==========\nPANIC: %s\n\nSTACK TRACE:\n%s\n==================================\033[0m\n", panicDetail, redactedStack)
 
-			logger := telemetry.Logger()
-			if utility.IsForensicsEnabled() {
-				logger = forensics.Logger
-			}
-			logger.Error("panic_recovered",
+			telemetry.Logger().Error("panic_recovered",
 				telemetry.Context(c.Context()),
 				zap.String("error", panicDetail),
 				zap.String("url", redactedURL),
@@ -183,8 +135,7 @@ func newRecoverMiddleware() fiber.Handler {
 	})
 }
 
-// shutdownOnSignal drains in-flight requests on SIGINT/SIGTERM. The prefork master serves nothing and keeps the
-// default signal behaviour, so under prefork in Docker it dies at once and the children are killed without draining.
+// shutdownOnSignal drains in-flight requests on SIGINT/SIGTERM.
 func shutdownOnSignal(app *fiber.App, done chan<- struct{}) {
 	defer close(done)
 
@@ -197,18 +148,6 @@ func shutdownOnSignal(app *fiber.App, done chan<- struct{}) {
 	}
 }
 
-func preforkEnabled() bool {
-	if value, ok := os.LookupEnv("SKYCRYPT_PREFORK"); ok {
-		enabled, err := strconv.ParseBool(strings.TrimSpace(value))
-		if err == nil {
-			return enabled
-		}
-		fmt.Printf("[SKYCRYPT] invalid SKYCRYPT_PREFORK value %q; falling back to DEV-based default\n", value)
-	}
-
-	return os.Getenv("DEV") != "true"
-}
-
 // listenPort is PORT, or 8080. A second backend can run next to the usual one in development.
 func listenPort() string {
 	if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
@@ -217,33 +156,18 @@ func listenPort() string {
 	return "8080"
 }
 
-// configureMemoryLimit splits the container's memory budget between the prefork processes. GOMEMLIMIT applies to each
-// Go process on its own, so a container-sized limit lets every child believe it may use the whole container, and the
-// container is killed before any of them collects. The master sets its share and passes the rest to the children
-// through GOMEMLIMIT, which they read at start.
-func configureMemoryLimit(prefork bool) {
-	if fiber.IsChild() {
+// configureMemoryLimit gives Go's garbage collector the container's memory budget as its limit.
+func configureMemoryLimit() {
+	limit := memoryBudget()
+	if limit <= 0 {
 		return
 	}
-	total := memoryBudget()
-	if total <= 0 {
-		return
-	}
-
-	processes := int64(1)
-	if prefork {
-		// fasthttp starts one child per GOMAXPROCS; GOMAXPROCS (or the container CPU limit) sets how many.
-		processes += int64(runtime.GOMAXPROCS(0))
-	}
-	share := total / processes
-	debug.SetMemoryLimit(share)
-	_ = os.Setenv("GOMEMLIMIT", strconv.FormatInt(share, 10))
-	fmt.Printf("[SKYCRYPT] memory limit %d MiB per process (%d processes, %d MiB in total)\n",
-		share>>20, processes, total>>20)
+	debug.SetMemoryLimit(limit)
+	fmt.Printf("[SKYCRYPT] memory limit %d MiB\n", limit>>20)
 }
 
-// memoryBudget is SKYCRYPT_MEMORY_LIMIT (such as "7GiB"), or else 90% of the container's cgroup limit, for all
-// processes together. 0 means no limit is known.
+// memoryBudget is SKYCRYPT_MEMORY_LIMIT (such as "7GiB"), or else 90% of the container's cgroup limit. 0 means no
+// limit is known.
 func memoryBudget() int64 {
 	if value := strings.TrimSpace(os.Getenv("SKYCRYPT_MEMORY_LIMIT")); value != "" {
 		if limit, ok := parseBytes(value); ok {

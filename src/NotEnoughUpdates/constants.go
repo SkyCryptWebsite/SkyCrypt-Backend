@@ -67,11 +67,6 @@ func GetItem(name string) (models.NEUItem, error) {
 	}
 
 	itemsPath := "NotEnoughUpdates-REPO/items"
-	/*
-		if _, err := os.Stat(itemsPath); os.IsNotExist(err) {
-			return models.NEUItem{}, fmt.Errorf("items directory does not exist: %w", err)
-		}
-	*/
 
 	itemPath := fmt.Sprintf("%s/%s.json", itemsPath, name)
 	data, err := os.ReadFile(itemPath)
@@ -105,10 +100,10 @@ func GetItem(name string) (models.NEUItem, error) {
 
 func GetItemWiki(name string) ([]string, bool) {
 	if item, ok := CACHED_NEU_ITEMS.Load(name); ok {
-		return cloneWiki(item.(models.NEUItem).Wiki), true
+		return item.(models.NEUItem).Wiki, true
 	}
 	if wiki, ok := CACHED_NEU_ITEM_WIKIS.Load(name); ok {
-		return cloneWiki(wiki.([]string)), true
+		return wiki.([]string), true
 	}
 	if !isKnownItem(name) {
 		return nil, false
@@ -126,14 +121,6 @@ func GetItemWiki(name string) ([]string, bool) {
 		return nil, false
 	}
 
-	wiki := cloneWiki(item.Wiki)
-	CACHED_NEU_ITEM_WIKIS.Store(strings.Clone(name), wiki)
-	return cloneWiki(wiki), true
-}
-
-func cloneWiki(wiki []string) []string {
-	if len(wiki) == 0 {
-		return nil
-	}
-	return append([]string(nil), wiki...)
+	CACHED_NEU_ITEM_WIKIS.Store(strings.Clone(name), item.Wiki)
+	return item.Wiki, true
 }

@@ -17,15 +17,15 @@ type NEUPlotLayout struct {
 }
 
 type NEUGarden struct {
-	GardenExperience  map[int]int            `json:"garden_exp"`
-	CropMilestones    map[string]map[int]int `json:"crop_milestones"`
-	Visitors          map[string]string      `json:"visitors"`
-	Plots             map[string]string      `json:"plots"`
-	SortedPlots       []string               `json:"sorted_plots"`
-	MaxVisitors       map[string]int         `json:"max_visitors"`
-	CropUpgrades      map[int]int            `json:"crop_upgrades"`
-	ComposterUpgrades []string               `json:"composter_upgrades"`
-	BarnSkins         map[string]*BarnSkin   `json:"barn"`
+	GardenExperience  map[int]int
+	CropMilestones    map[string]map[int]int
+	Visitors          map[string]string
+	Plots             map[string]string
+	SortedPlots       []string
+	MaxVisitors       map[string]int
+	CropUpgrades      map[int]int
+	ComposterUpgrades []string
+	BarnSkins         map[string]*BarnSkin
 }
 
 type BarnSkin struct {

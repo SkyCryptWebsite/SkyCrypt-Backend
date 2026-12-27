@@ -143,7 +143,7 @@ func loadProfileData(ctx context.Context, mowojang *models.MowojangResponse, pro
 	err := g.Wait()
 	<-resolved
 	if nameFromPlayer && err == nil {
-		if data.Player != nil && data.Player.DisplayName != "" {
+		if data.Player.DisplayName != "" {
 			data.Mowojang = &models.MowojangResponse{UUID: uuid, Name: data.Player.DisplayName}
 		} else if player, lookupErr := api.ResolvePlayerContext(ctx, uuid); lookupErr != nil {
 			resolveErr = failedTo("Failed to resolve player", lookupErr)

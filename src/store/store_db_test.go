@@ -306,7 +306,7 @@ func assertSameProfiles(t *testing.T, original, rebuilt []byte) {
 		packedA, _ := Pack(objectA)
 		packedA = withoutDroppedTags(t, packedA)
 		packedB, _ := Pack(objectB)
-		if !SameContent(packedA, packedB) {
+		if !sameContent(packedA, packedB) {
 			t.Fatalf("profile %s changed", idA)
 		}
 	}
@@ -349,121 +349,28 @@ func randomText(n int) string {
 	return string(out)
 }
 
-// legacyTable creates fallback_cache the way the old store did and fills it with zstd bodies.
-func legacyTable(t *testing.T, ctx context.Context, rows map[string][]byte) {
-	t.Helper()
-	pool := db.Postgres()
-	if _, err := pool.Exec(ctx, `CREATE TABLE fallback_cache (
-		key text PRIMARY KEY, body bytea NOT NULL, hash bigint NOT NULL, fetched_at timestamptz NOT NULL DEFAULT now())`); err != nil {
-		t.Fatal(err)
-	}
-	for key, body := range rows {
-		if _, err := pool.Exec(ctx, `INSERT INTO fallback_cache (key, body, hash) VALUES ($1, $2, 0)`,
-			key, plainEncoders.encoder.EncodeAll(body, nil)); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestImportLegacyMovesEveryKindAndDropsTheTable(t *testing.T) {
+func TestStoredBodiesAndNamesLoad(t *testing.T) {
 	ctx := testDatabase(t)
-	inventory := gzipBase64(t, strings.Repeat("bow ", 60))
-	profiles := `{"success":true,"profiles":[` + profileJSON(coop, "Apple", "", true,
-		map[string]string{alice: `{"inventory":{"inv_contents":{"type":0,"data":"` + inventory + `"}}}`}) + `]}`
-	museum := `{"success":true,"members":{"` + alice + `":{"value":1,"items":{"X":{"items":{"type":0,"data":"` + inventory + `"}}}}}}`
-
-	legacyTable(t, ctx, map[string][]byte{
-		"profiles:" + alice:     []byte(profiles),
-		"player:" + alice:       []byte(`{"success":true,"player":{"displayname":"Alice","uuid":"` + alice + `","rank":"ADMIN","extra":"dropped"}}`),
-		"museum:" + coop:        []byte(museum),
-		"garden:" + coop:        []byte(`{"success":true,"garden":{"uuid":"` + coop + `"}}`),
-		"username:" + alice:     []byte("Alice"),
-		"uuid:alice":            []byte(alice),
-		"mowojangUUID:" + bob:   []byte(`{"id":"` + bob + `","name":"Bob"}`),
-		"skyblock_collections":  []byte(`{"success":true,"collections":{}}`),
-		"profiles:" + "notauid": []byte(profiles),
-	})
-
-	if err := importLegacy(ctx, db.Postgres()); err != nil {
+	garden := `{"success":true,"garden":{"uuid":"` + coop + `"}}`
+	if err := IngestFetched(ctx, "garden", coop, []byte(garden), time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	if err := storeIdentity(ctx, alice, "Alice", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	SaveResource(ctx, "skyblock_collections", []byte(`{"success":true}`))
 
-	var exists bool
-	if err := db.Postgres().QueryRow(ctx, `SELECT to_regclass('fallback_cache') IS NOT NULL`).Scan(&exists); err != nil || exists {
-		t.Fatalf("fallback_cache still exists (err %v)", err)
-	}
-	rebuilt, _, ok := LoadProfiles(ctx, alice)
-	if !ok {
-		t.Fatal("profiles were not imported")
-	}
-	assertSameProfiles(t, []byte(profiles), rebuilt)
-	if body, _, ok := LoadMuseum(ctx, coop); !ok || !strings.Contains(string(body), `"value":1`) {
-		t.Fatalf("museum: %s %v", body, ok)
-	}
-	if _, _, ok := LoadGarden(ctx, coop); !ok {
-		t.Fatal("garden was not imported")
-	}
-	if body, _, ok := LoadPlayer(ctx, alice); !ok || strings.Contains(string(body), "dropped") || !strings.Contains(string(body), "ADMIN") {
-		t.Fatalf("player: %s %v", body, ok)
+	if body, _, ok := LoadGarden(ctx, coop); !ok || string(body) != garden {
+		t.Errorf("garden: %s %v", body, ok)
 	}
 	if uuid, name, seenAt, ok := LookupUUID(ctx, "ALICE"); !ok || seenAt.IsZero() || uuid != alice || name != "Alice" {
-		t.Fatalf("alice identity: %s %s %v", uuid, name, ok)
+		t.Errorf("uuid: %s %s %v", uuid, name, ok)
 	}
-	if name, ok := LookupName(ctx, bob); !ok || name != "Bob" {
-		t.Fatalf("bob identity: %s %v", name, ok)
+	if name, ok := LookupName(ctx, alice); !ok || name != "Alice" {
+		t.Errorf("name: %s %v", name, ok)
 	}
-	if _, ok := LoadResource(ctx, "skyblock_collections"); !ok {
-		t.Fatal("resource was not imported")
-	}
-}
-
-// TestImportLegacyRealSample imports the storagebench sample from an old-format table.
-func TestImportLegacyRealSample(t *testing.T) {
-	dir := os.Getenv("SKYCRYPT_BENCHDATA")
-	if dir == "" {
-		t.Skip("SKYCRYPT_BENCHDATA is not set")
-	}
-	ctx := testDatabase(t)
-
-	rows := map[string][]byte{}
-	entries, _ := os.ReadDir(filepath.Join(dir, "players"))
-	for _, entry := range entries {
-		if body, err := os.ReadFile(filepath.Join(dir, "players", entry.Name(), "profiles.json")); err == nil {
-			rows["profiles:"+entry.Name()] = body
-		}
-		if body, err := os.ReadFile(filepath.Join(dir, "players", entry.Name(), "player.json")); err == nil {
-			rows["player:"+entry.Name()] = body
-		}
-	}
-	profileDirs, _ := os.ReadDir(filepath.Join(dir, "profiles"))
-	for _, entry := range profileDirs {
-		if body, err := os.ReadFile(filepath.Join(dir, "profiles", entry.Name(), "museum.json")); err == nil {
-			rows["museum:"+entry.Name()] = body
-		}
-	}
-	legacyTable(t, ctx, rows)
-
-	var before int64
-	_ = db.Postgres().QueryRow(ctx, `SELECT pg_total_relation_size('fallback_cache')`).Scan(&before)
-	start := time.Now()
-	if err := importLegacy(ctx, db.Postgres()); err != nil {
-		t.Fatal(err)
-	}
-	var after int64
-	_ = db.Postgres().QueryRow(ctx, `SELECT sum(bytes) FROM blobs`).Scan(&after)
-	t.Logf("imported %d rows in %v: old table %.1f MB, new blobs %.1f MB", len(rows),
-		time.Since(start).Round(time.Second), float64(before)/(1<<20), float64(after)/(1<<20))
-
-	for key, body := range rows {
-		uuid, ok := strings.CutPrefix(key, "profiles:")
-		if !ok {
-			continue
-		}
-		rebuilt, _, ok := LoadProfiles(ctx, uuid)
-		if !ok {
-			t.Fatalf("%s: not imported", uuid)
-		}
-		assertSameProfiles(t, body, rebuilt)
+	if body, ok := LoadResource(ctx, "skyblock_collections"); !ok || string(body) != `{"success":true}` {
+		t.Errorf("resource: %s %v", body, ok)
 	}
 }
 

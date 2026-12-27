@@ -61,9 +61,6 @@ func (w *nbtRewriter) peekLength(size int) (int, error) {
 }
 
 func (w *nbtRewriter) compound(depth int) error {
-	if depth > nbtMaxDepth {
-		return errBadNBT
-	}
 	for {
 		if w.pos >= len(w.data) {
 			return errBadNBT
@@ -96,6 +93,9 @@ func (w *nbtRewriter) compound(depth int) error {
 }
 
 func (w *nbtRewriter) value(tag byte, isTexture bool, depth int) error {
+	if depth > nbtMaxDepth {
+		return errBadNBT
+	}
 	switch tag {
 	case 1:
 		return w.copyBytes(1)

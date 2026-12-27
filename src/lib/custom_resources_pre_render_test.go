@@ -154,9 +154,11 @@ func TestRemoveRenderedFilesStaysInTheRenderedDirectory(t *testing.T) {
 		}
 	}
 
-	removed, err := removeRenderedFiles(renderedDir, []string{"../outside.webp", filepath.Base(render), filepath.Base(manifest), "gone.webp"})
-	if err != nil || removed != 1 {
-		t.Fatalf("removeRenderedFiles() = %d, %v; want 1 removed", removed, err)
+	if err := removeRenderedFiles(renderedDir, []string{"../outside.webp", filepath.Base(render), filepath.Base(manifest), "gone.webp"}); err != nil {
+		t.Fatalf("removeRenderedFiles() = %v", err)
+	}
+	if _, err := os.Stat(render); !os.IsNotExist(err) {
+		t.Fatalf("%s was not removed: %v", render, err)
 	}
 	for _, path := range []string{outside, manifest} {
 		if _, err := os.Stat(path); err != nil {

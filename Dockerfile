@@ -8,10 +8,6 @@ RUN apk add --no-cache git ca-certificates tzdata
 # Set working directory
 WORKDIR /app
 
-# Copy local dependencies first
-# COPY SkyCrypt-Types/ ../SkyCrypt-Types/
-# COPY SkyHelper-Networth-Go/ ../SkyHelper-Networth-Go/
-
 # Copy go mod files
 COPY go.mod go.sum ./
 
@@ -76,16 +72,13 @@ COPY --from=builder /app/main                    ./main
 COPY --from=builder /app/assets                  ./assets
 COPY --from=builder /app/NotEnoughUpdates-REPO   ./NotEnoughUpdates-REPO
 
-RUN mkdir -p logs cache
+RUN mkdir -p cache
 
 # ── Go Runtime Tuning ─────────────────────────────────────────────────────────
 #
 # SKYCRYPT_MEMORY_LIMIT
-#             Go heap budget for the whole container (master and every prefork
-#             child together), leaving the rest of the 8 GiB for native memory,
-#             stacks and buffers. main.go splits it and sets each process's
-#             GOMEMLIMIT; GOMEMLIMIT itself is per process, so setting it here
-#             would give every process the whole budget.
+#             Go heap budget, leaving the rest of the 8 GiB for native memory,
+#             stacks and buffers.
 #
 # GOGC=400    Collect when the heap has grown to five times what was live, instead of
 #             twice. Memory is cheaper than CPU here: a profile page builds about 17%

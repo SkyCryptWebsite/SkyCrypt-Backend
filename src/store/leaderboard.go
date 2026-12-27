@@ -25,8 +25,8 @@ import (
 // times are negated). Entries are "m<profile_members.id>" for a player on a profile and "p<profiles.id>" for a
 // profile (coop collections, garden). Each entry is on its game mode's board and on "all".
 //
-// Boards have no TTL, so Redis must evict with volatile-* (every cache key has a TTL). The parent rebuilds every
-// board from Postgres when Redis lost some or all of them, when the size or the stats change, and once a day, which also
+// Boards have no TTL, so Redis must evict with volatile-* (every cache key has a TTL). They are rebuilt
+// from Postgres when Redis lost some or all of them, when the size or the stats change, and once a day, which also
 // refills boards that lost an entry to a player who dropped out of the top.
 
 // Modes are the boards every stat has. "all" mixes every game mode.
@@ -53,7 +53,6 @@ const (
 )
 
 var (
-	ErrUnknownMode   = errors.New("unknown leaderboard mode")
 	ErrUnavailable   = errors.New("leaderboards are unavailable")
 	errNoRebuildLock = errors.New("another process is rebuilding the leaderboards")
 )
@@ -80,15 +79,6 @@ func boardScore(key string, value int64) float64 {
 
 func memberEntity(id int64) string  { return "m" + strconv.FormatInt(id, 10) }
 func profileEntity(id int64) string { return "p" + strconv.FormatInt(id, 10) }
-
-func isMode(mode string) bool {
-	for _, m := range Modes {
-		if m == mode {
-			return true
-		}
-	}
-	return false
-}
 
 // putScript adds an entry and trims the board to its size. It returns the lowest score left once the board is full,
 // which the caller remembers to skip values that can't get on. A known board that isn't there was lost.
@@ -132,7 +122,7 @@ func removeEntry(ctx context.Context, pipe redis.Pipeliner, board, entity string
 	removeScript.EvalSha(ctx, pipe, []string{board, boardsKey}, entity)
 }
 
-// thresholds holds the lowest score of each full board (parent only). A stale threshold only means a value is
+// thresholds holds the lowest score of each full board. A stale threshold only means a value is
 // written that the script trims again, or skipped until the next daily rebuild.
 var thresholds sync.Map // board -> float64
 
@@ -268,7 +258,7 @@ func forceSync(ctx context.Context, entity string, state boardState) error {
 	return err
 }
 
-// rebuildDirty collects the entities synced while a rebuild runs (parent only), so they can be put back after the
+// rebuildDirty collects the entities synced while a rebuild runs, so they can be put back after the
 // rebuild's older snapshot replaced the boards.
 var rebuildDirty = struct {
 	sync.Mutex
@@ -326,10 +316,8 @@ func lostBoards(ctx context.Context, client *redis.Client) ([]string, error) {
 	for i, board := range boards {
 		exists[i] = pipe.Exists(ctx, board)
 	}
-	if len(boards) > 0 {
-		if _, err := pipe.Exec(ctx); err != nil {
-			return nil, err
-		}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, err
 	}
 	var missing []any
 	for i, board := range boards {
@@ -650,18 +638,21 @@ func scanRecords(ctx context.Context, pool *pgxpool.Pool, sql string, each func(
 	return rows.Err()
 }
 
-// warnAboutEviction says so at startup when Redis may evict leaderboards.
+// warnAboutEviction says so when Redis may evict leaderboards, or refuses all writes once its memory is full.
 func warnAboutEviction(ctx context.Context) {
 	client, err := db.Redis()
 	if err != nil {
 		return
 	}
-	config, err := client.ConfigGet(ctx, "maxmemory-policy").Result()
+	config, err := client.ConfigGet(ctx, "maxmemory*").Result()
 	if err != nil {
 		return
 	}
-	if policy := config["maxmemory-policy"]; strings.HasPrefix(policy, "allkeys") {
+	policy := config["maxmemory-policy"]
+	if strings.HasPrefix(policy, "allkeys") {
 		fmt.Printf("[STORE] Redis evicts with %s, which can drop leaderboards; use volatile-lfu (they get rebuilt, but go missing until then)\n", policy)
+	} else if limit := config["maxmemory"]; policy == "noeviction" && limit != "" && limit != "0" {
+		fmt.Printf("[STORE] Redis has a memory limit with noeviction, so all writes fail once it is full; use volatile-lfu\n")
 	}
 }
 
@@ -702,9 +693,6 @@ func scoreAbove(score float64) string {
 
 // LeaderboardPage returns entries offset to offset+limit-1 of a board, best first.
 func LeaderboardPage(ctx context.Context, key, mode string, offset, limit int64) (Page, error) {
-	if !isMode(mode) {
-		return Page{}, ErrUnknownMode
-	}
 	client, err := db.Redis()
 	if err != nil || postgres() == nil {
 		return Page{}, ErrUnavailable
@@ -1012,9 +1000,6 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 		seenAt              time.Time
 	}
 	run := func(pipe redis.Pipeliner) error {
-		if pipe.Len() == 0 {
-			return nil
-		}
 		if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 			return err
 		}
@@ -1073,44 +1058,6 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 		out = append(out, profile)
 	}
 	return out, nil
-}
-
-// HiddenPlayer is a player kept off the leaderboards.
-type HiddenPlayer struct {
-	UUID     string
-	Username string
-	Reason   string
-	HiddenAt time.Time
-}
-
-// HidePlayer takes a player off every leaderboard until UnhidePlayer. Their coops' profile entries stay.
-func HidePlayer(ctx context.Context, uuidText, reason string) error {
-	return setHidden(ctx, uuidText, func(uuid [16]byte) error {
-		_, err := postgres().Exec(ctx, `INSERT INTO lb_hidden (uuid, reason) VALUES ($1, $2)
-			ON CONFLICT (uuid) DO UPDATE SET reason = excluded.reason`, uuid, reason)
-		return err
-	})
-}
-
-func UnhidePlayer(ctx context.Context, uuidText string) error {
-	return setHidden(ctx, uuidText, func(uuid [16]byte) error {
-		_, err := postgres().Exec(ctx, `DELETE FROM lb_hidden WHERE uuid = $1`, uuid)
-		return err
-	})
-}
-
-func setHidden(ctx context.Context, uuidText string, change func([16]byte) error) error {
-	uuid, err := parseUUID(uuidText)
-	if err != nil {
-		return err
-	}
-	if postgres() == nil {
-		return ErrUnavailable
-	}
-	if err := change(uuid); err != nil {
-		return err
-	}
-	return reconcileMembers(ctx, `m.player_uuid = $1`, uuid)
 }
 
 // reconcileMembers puts every member record matching where (over profile_members m) on exactly the boards it
@@ -1224,29 +1171,4 @@ func reconcileProfiles(ctx context.Context, profileIDs [][16]byte) error {
 		}
 	}
 	return nil
-}
-
-func HiddenPlayers(ctx context.Context) ([]HiddenPlayer, error) {
-	pool := postgres()
-	if pool == nil {
-		return nil, ErrUnavailable
-	}
-	rows, err := pool.Query(ctx, `SELECT h.uuid, coalesce(p.username, ''), h.reason, h.hidden_at
-		FROM lb_hidden h LEFT JOIN players p USING (uuid) ORDER BY h.hidden_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []HiddenPlayer
-	for rows.Next() {
-		var uuid [16]byte
-		var hidden HiddenPlayer
-		if err := rows.Scan(&uuid, &hidden.Username, &hidden.Reason, &hidden.HiddenAt); err != nil {
-			return nil, err
-		}
-		hidden.UUID = formatUUID(uuid)
-		out = append(out, hidden)
-	}
-	return out, rows.Err()
 }

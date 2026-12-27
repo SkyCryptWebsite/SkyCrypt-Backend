@@ -99,9 +99,11 @@ func TestRewriteRejectsBadNBT(t *testing.T) {
 			t.Fatalf("a document cut at %d bytes was accepted", i)
 		}
 	}
-	for _, bad := range [][]byte{nil, {0xfe}, []byte("not nbt at all"), {nbtCompound, 0, 0, 7, 0, 1, 'a', 0xff, 0xff, 0xff, 0xff}, {nbtCompound, 0, 0, 13, 0, 0}} {
+	// Go can't recover from the stack overflow this caused.
+	nested := append([]byte{nbtCompound, 0, 0, 9, 0, 0}, bytes.Repeat([]byte{9, 0, 0, 0, 1}, 3_000_000)...)
+	for _, bad := range [][]byte{nested, nil, {0xfe}, []byte("not nbt at all"), {nbtCompound, 0, 0, 7, 0, 1, 'a', 0xff, 0xff, 0xff, 0xff}, {nbtCompound, 0, 0, 13, 0, 0}} {
 		if err := payloadTextures(bad, map[string]struct{}{}); err == nil {
-			t.Fatalf("%x was accepted", bad)
+			t.Fatalf("%.20x was accepted", bad)
 		}
 	}
 }

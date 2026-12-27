@@ -55,8 +55,6 @@ func getSlayerLevel(experience int, slayerId string) models.SlayerLevel {
 	experienceForNext := 0
 	if level < maxLevel {
 		experienceForNext = constants.SLAYER_INFO[slayerId].Levelling[level+1]
-	} else {
-		experienceForNext = 0
 	}
 
 	return models.SlayerLevel{
@@ -100,16 +98,8 @@ func GetSlayers(userProfile *skycrypttypes.Member) *models.SlayersOutput {
 		totalExperience += int(slayerData.Experience)
 
 		statsBonus := constants.STATS_BONUS[fmt.Sprintf("slayer_%s", slayerId)]
-		if statsBonus == nil {
-			continue
-		}
-
 		stats := constants.GetBonusStats(output.Data[slayerId].Level.Level, statsBonus)
 		for stat, value := range stats {
-			if _, exists := output.Stats[stat]; !exists {
-				output.Stats[stat] = 0
-			}
-
 			output.Stats[stat] += value
 		}
 	}

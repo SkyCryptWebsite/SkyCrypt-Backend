@@ -110,9 +110,7 @@ func ingestWorker() {
 			member, _ := job.Member.(string)
 			fetchedAt := time.UnixMilli(int64(job.Score))
 			jobCtx, cancel := context.WithTimeout(ctx, ingestTimeout)
-			start := time.Now()
 			err := withRetry(func() error { return ingest(jobCtx, member, fetchedAt) })
-			db.RecordPostgresDependency(jobCtx, "store", "ingest", time.Since(start), err)
 			cancel()
 			switch {
 			case isMissingSchema(err):
@@ -141,10 +139,6 @@ func withRetry(f func() error) error {
 }
 
 func ingest(ctx context.Context, job string, fetchedAt time.Time) error {
-	if postgres() == nil {
-		return nil
-	}
-
 	kind, id, _ := strings.Cut(job, ":")
 	switch kind + ":" {
 	case jobNoGarden:

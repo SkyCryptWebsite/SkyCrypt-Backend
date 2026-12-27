@@ -94,7 +94,6 @@ func parseSkillTreeItemLore(LispParser *notenoughupdates.LispParser, perk neu.Sk
 		output = append(output, text)
 	}
 
-	// Add cost line
 	if perkLevel > 0 && perkLevel != perk.MaxLevel && perk.Cost != "" {
 		costExpr := replacer.Replace(perk.Cost)
 		costExpr = strings.ReplaceAll(costExpr, "\"", "")
@@ -111,14 +110,12 @@ func parseSkillTreeItemLore(LispParser *notenoughupdates.LispParser, perk neu.Sk
 		}
 	}
 
-	// Add level header
 	if perkLevel > 0 && perkLevel != perk.MaxLevel {
 		output = append([]string{"", fmt.Sprintf("§7Level %d / §8%d", perkLevel, perk.MaxLevel)}, output...)
 	} else if perkLevel > 0 {
 		output = append([]string{"", fmt.Sprintf("§7Level %d ", perkLevel)}, output...)
 	}
 
-	// Add name
 	if perkLevel > 0 {
 		output = append([]string{fmt.Sprintf("§e%s", perk.Name)}, output...)
 	} else {

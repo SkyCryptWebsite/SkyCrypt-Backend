@@ -13,6 +13,8 @@ import (
 	"skycrypt/src/utility"
 	"strings"
 	"time"
+
+	mbr "github.com/SkyCryptWebsite/SkyCrypt-Assets-Renderer/src/MinecraftBlockRenderer"
 )
 
 type RedirectError struct {
@@ -23,40 +25,34 @@ func (e RedirectError) Error() string {
 	return "redirect:" + e.URL
 }
 
-func RenderItem(itemID string, enabledPacks []string, returnBarrierIfNone bool) ([]byte, error) {
-	appliedTexture, err := ResolveItemTexture(itemID, enabledPacks, returnBarrierIfNone)
-	if err != nil {
-		return nil, err
-	}
-	return RenderResolvedItemTexture(appliedTexture, returnBarrierIfNone)
-}
-
 // IsRenderedItemTexture reports a pack render under cache/rendered. Anything else is a fallback that a later render
 // may replace.
 func IsRenderedItemTexture(texture AppliedItemTexture) bool {
 	return texture.TexturePack != "" && strings.Contains(texture.Texture, "cache/rendered/")
 }
 
-func ResolveItemTexture(itemID string, enabledPacks []string, returnBarrierIfNone bool) (AppliedItemTexture, error) {
+func ResolveItemTexture(itemID string, enabledPacks []string) (AppliedItemTexture, error) {
 	itemID, damage := parseItemIdentifier(itemID)
 	if itemID == "" {
-		return AppliedItemTexture{}, fmt.Errorf("couldn't find the texture")
+		return AppliedItemTexture{}, ErrTextureNotFound
 	}
-	cacheKey := itemTextureResolutionCacheKey(itemID, damage, enabledPacks, returnBarrierIfNone)
-	if texture, ok, _ := resolvedItemTextures.Get(cacheKey); ok {
+	cacheKey := itemTextureResolutionCacheKey(itemID, damage, enabledPacks)
+	if texture, ok := resolvedItemTextures.Get(cacheKey); ok {
 		return texture, nil
 	}
-	texture, err := resolveItemTextureSingleflight(cacheKey, func() (AppliedItemTexture, error) {
-		return resolveItemTextureUncached(itemID, damage, enabledPacks, returnBarrierIfNone)
+	result, err, _ := itemTextureResolutionGroup.Do(cacheKey, func() (any, error) {
+		return resolveItemTextureUncached(itemID, damage, enabledPacks)
 	})
-	if err == nil {
-		ttl := fallbackItemCacheTTL
-		if IsRenderedItemTexture(texture) {
-			ttl = renderedItemCacheTTL
-		}
-		resolvedItemTextures.Set(cacheKey, texture, ttl, 0)
+	if err != nil {
+		return AppliedItemTexture{}, err
 	}
-	return texture, err
+	texture := result.(AppliedItemTexture)
+	ttl := fallbackItemCacheTTL
+	if IsRenderedItemTexture(texture) {
+		ttl = renderedItemCacheTTL
+	}
+	resolvedItemTextures.Set(cacheKey, texture, ttl)
+	return texture, nil
 }
 
 // /api/item used to redo NEU lookups, texture matching and a file read on every hit. Rendered files are
@@ -68,57 +64,42 @@ const fallbackItemCacheTTL = time.Minute
 
 var (
 	resolvedItemTextures = localcache.NewLocalCache[AppliedItemTexture](8192)
-	// Only the hottest files: the OS page cache already holds the rest once for every prefork process, while this
-	// cache is a copy per process.
+	// Only the hottest files: the OS page cache already holds the rest.
 	textureFileBytes = localcache.NewLocalCache[[]byte](512)
 )
 
 func readTextureFile(texturePath string) ([]byte, error) {
-	if data, ok, _ := textureFileBytes.Get(texturePath); ok {
+	if data, ok := textureFileBytes.Get(texturePath); ok {
 		return data, nil
 	}
 	data, err := os.ReadFile(texturePath)
 	if err != nil {
 		return nil, err
 	}
-	textureFileBytes.Set(texturePath, data, renderedItemCacheTTL, 0)
+	textureFileBytes.Set(texturePath, data, renderedItemCacheTTL)
 	return data, nil
 }
 
-func itemTextureResolutionCacheKey(itemID string, damage int, enabledPacks []string, returnBarrierIfNone bool) string {
+func itemTextureResolutionCacheKey(itemID string, damage int, enabledPacks []string) string {
 	packSignature := packSignatureFromPackIDs(NormalizeEnabledPacks(enabledPacks))
-	return fmt.Sprintf("%s|damage:%d|packs:%s|barrier:%t", strings.ToLower(strings.TrimSpace(itemID)), damage, packSignature, returnBarrierIfNone)
+	return fmt.Sprintf("%s|damage:%d|packs:%s", strings.ToLower(strings.TrimSpace(itemID)), damage, packSignature)
 }
 
-func resolveItemTextureSingleflight(cacheKey string, resolve func() (AppliedItemTexture, error)) (AppliedItemTexture, error) {
-	result, err, _ := itemTextureResolutionGroup.Do(cacheKey, func() (any, error) {
-		texture, err := resolve()
-		if err != nil {
-			return AppliedItemTexture{}, err
-		}
-		return texture, nil
-	})
-	if err != nil {
-		return AppliedItemTexture{}, err
-	}
-	return result.(AppliedItemTexture), nil
-}
-
-func resolveItemTextureUncached(itemID string, damage int, enabledPacks []string, returnBarrierIfNone bool) (AppliedItemTexture, error) {
+func resolveItemTextureUncached(itemID string, damage int, enabledPacks []string) (AppliedItemTexture, error) {
 	customItem, modelItem, err := itemTextureCandidates(itemID, damage)
 	if err != nil {
 		return AppliedItemTexture{}, err
 	}
 
 	if modelItem != nil {
-		if texture := ApplyTexture(modelItem, enabledPacks); usableItemTexture(texture, false) {
+		if texture := ApplyTexture(modelItem, enabledPacks); usableItemTexture(texture) {
 			return texture, nil
 		}
 	}
 
 	texture := ApplyTexture(customItem, enabledPacks)
-	if !usableItemTexture(texture, returnBarrierIfNone) {
-		return AppliedItemTexture{}, fmt.Errorf("couldn't find the texture")
+	if !usableItemTexture(texture) {
+		return AppliedItemTexture{}, ErrTextureNotFound
 	}
 	return texture, nil
 }
@@ -198,9 +179,9 @@ func neuMinecraftItemID(minecraftID string, itemModel string, damage int) (strin
 	if lookupID == "SKULL" {
 		lookupID = "SKULL_ITEM"
 	}
-	numericID := constants.BUKKIT_TO_ID[lookupID]
+	numericID := mbr.BUKKIT_TO_ID[lookupID]
 	if numericID != 0 {
-		if mappedID := constants.GetVanillaItemId(constants.ItemModel{NumericId: numericID, ItemDamage: damage}); mappedID != "" {
+		if mappedID := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: numericID, ItemDamage: damage}); mappedID != "" {
 			normalizedID = "minecraft:" + mappedID
 		}
 	}
@@ -223,7 +204,7 @@ func skyBlockTextureCandidates(itemData models.ProcessedHypixelItem, damage int)
 		neuItemModel = neuItem.NBT.ItemModel
 	}
 
-	vanillaItemID := constants.GetVanillaItemId(constants.ItemModel{NumericId: itemData.ItemId, ItemDamage: itemDamage})
+	vanillaItemID := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: itemData.ItemId, ItemDamage: itemDamage})
 	if vanillaItemID == "" {
 		vanillaItemID = strings.ToLower(itemData.Material)
 	}
@@ -255,17 +236,17 @@ func skyBlockTextureCandidates(itemData models.ProcessedHypixelItem, damage int)
 func vanillaTextureCandidate(itemID string, damage int) (map[string]any, error) {
 	vanillaID := strings.TrimPrefix(strings.ToLower(itemID), "minecraft:")
 	if vanillaID == "" {
-		return nil, fmt.Errorf("couldn't find the texture")
+		return nil, ErrTextureNotFound
 	}
 
-	numericID := constants.BUKKIT_TO_ID[strings.ToUpper(vanillaID)]
+	numericID := mbr.BUKKIT_TO_ID[strings.ToUpper(vanillaID)]
 	if numericID != 0 {
-		mappedID := constants.GetVanillaItemId(constants.ItemModel{NumericId: numericID, ItemDamage: damage, ItemId: vanillaID})
+		mappedID := mbr.GetVanillaItemId(mbr.ItemModel{NumericId: numericID, ItemDamage: damage, ItemId: vanillaID})
 		if mappedID != "" {
 			vanillaID = mappedID
 		}
 	} else if !vanillaItemResourceExists(vanillaID) {
-		return nil, fmt.Errorf("couldn't find the texture")
+		return nil, ErrTextureNotFound
 	}
 
 	return map[string]any{
@@ -276,8 +257,8 @@ func vanillaTextureCandidate(itemID string, damage int) (map[string]any, error) 
 	}, nil
 }
 
-func usableItemTexture(texture AppliedItemTexture, returnBarrierIfNone bool) bool {
-	return texture.Texture != "" && (returnBarrierIfNone || !strings.HasSuffix(texture.Texture, "/barrier.png"))
+func usableItemTexture(texture AppliedItemTexture) bool {
+	return texture.Texture != "" && !strings.HasSuffix(texture.Texture, "/barrier.png")
 }
 
 func preferredItemModel(hypixelItemModel string, neuItemModel string) string {
@@ -298,11 +279,7 @@ func tagWithoutItemModel(tag any) any {
 	return tagMap
 }
 
-func RenderResolvedItemTexture(appliedTexture AppliedItemTexture, returnBarrierIfNone bool) ([]byte, error) {
-	if !usableItemTexture(appliedTexture, returnBarrierIfNone) {
-		return nil, fmt.Errorf("couldn't find the texture")
-	}
-
+func RenderResolvedItemTexture(appliedTexture AppliedItemTexture) ([]byte, error) {
 	if strings.Contains(appliedTexture.Texture, "/api/") {
 		return nil, RedirectError{URL: appliedTexture.Texture}
 	}

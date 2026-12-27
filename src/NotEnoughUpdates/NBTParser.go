@@ -65,24 +65,12 @@ func (sr *StringRacer) Peek(count int) string {
 	return sr.backing[sr.idx:end]
 }
 
-func (sr *StringRacer) Finished() bool {
-	return len(sr.Peek(1)) == 0
-}
-
 func (sr *StringRacer) PeekReq(count int) *string {
 	peeked := sr.Peek(count)
 	if len(peeked) == count {
 		return &peeked
 	}
 	return nil
-}
-
-func (sr *StringRacer) ConsumeCountReq(count int) *string {
-	peeked := sr.PeekReq(count)
-	if peeked != nil {
-		sr.idx += count
-	}
-	return peeked
 }
 
 func (sr *StringRacer) TryConsume(s string) bool {

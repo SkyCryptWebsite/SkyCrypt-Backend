@@ -82,11 +82,3 @@ func (e *SkillTreeLoreEntry) UnmarshalJSON(data []byte) error {
 	*e = SkillTreeLoreEntry(obj)
 	return nil
 }
-
-func (e SkillTreeLoreEntry) MarshalJSON() ([]byte, error) {
-	if e.OnlyIf == "" {
-		return json.Marshal(e.Text)
-	}
-	type Alias SkillTreeLoreEntry
-	return json.Marshal(Alias(e))
-}
