@@ -158,8 +158,7 @@ func resourcePackDirsByCanonicalID(resourcePacksPath string) (map[string]string,
 }
 
 func vanillaResourcePackEntry(resourcePacksPath string) (renderedResourcePackEntry, error) {
-	vanillaDir := filepath.Join(resourcePacksPath, "Vanilla")
-	versionPath := filepath.Join(vanillaDir, "version.txt")
+	versionPath := filepath.Join(resourcePacksPath, "Vanilla", "version.txt")
 	version := ""
 	if versionBytes, err := os.ReadFile(versionPath); err == nil {
 		version = strings.TrimSpace(string(versionBytes))
@@ -171,18 +170,12 @@ func vanillaResourcePackEntry(resourcePacksPath string) (renderedResourcePackEnt
 	if err != nil {
 		return renderedResourcePackEntry{}, err
 	}
-	archiveName, archiveHash, err := resourcePackArchivesFingerprint(vanillaDir)
-	if err != nil {
-		return renderedResourcePackEntry{}, err
-	}
 
 	return renderedResourcePackEntry{
-		ID:          vanillaPackID,
-		Name:        "Vanilla",
-		Version:     version,
-		MetaHash:    versionHash,
-		ArchiveHash: archiveHash,
-		ArchiveName: archiveName,
+		ID:       vanillaPackID,
+		Name:     "Vanilla",
+		Version:  version,
+		MetaHash: versionHash,
 	}, nil
 }
 
@@ -197,7 +190,7 @@ func resourcePackArchivesFingerprint(packDir string) (string, string, error) {
 
 	archiveNames := make([]string, 0, len(files))
 	for _, file := range files {
-		if file.IsDir() || !resourcePackArchiveCandidate(file.Name()) {
+		if file.IsDir() || !strings.EqualFold(filepath.Ext(file.Name()), ".zip") {
 			continue
 		}
 		archiveNames = append(archiveNames, file.Name())
@@ -227,11 +220,6 @@ func resourcePackArchivesFingerprint(packDir string) (string, string, error) {
 		_, _ = combined.Write([]byte{'\n'})
 	}
 	return strings.Join(archiveNames, ","), hex.EncodeToString(combined.Sum(nil)), nil
-}
-
-func resourcePackArchiveCandidate(fileName string) bool {
-	lowerName := strings.ToLower(strings.TrimSpace(fileName))
-	return strings.HasSuffix(lowerName, ".zip") || strings.HasSuffix(lowerName, ".jar")
 }
 
 func optionalFileSHA256(path string) (string, error) {

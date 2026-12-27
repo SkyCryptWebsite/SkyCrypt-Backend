@@ -239,6 +239,10 @@ func unpack(archivePath string, dir string, format int) error {
 		if !entry.Mode().IsRegular() || !filepath.IsLocal(entry.Name) || strings.Contains(entry.Name, `\`) {
 			return fmt.Errorf("pack has an unsafe entry %q", entry.Name)
 		}
+		// 21 MB that nothing here plays.
+		if strings.HasPrefix(entry.Name, "assets/hypixel_skyblock/sounds") {
+			continue
+		}
 		written, err := extract(entry, filepath.Join(dir, filepath.FromSlash(entry.Name)), remaining)
 		if err != nil {
 			return fmt.Errorf("unpack %s: %w", entry.Name, err)
