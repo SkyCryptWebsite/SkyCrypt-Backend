@@ -23,7 +23,7 @@ func GetCombined(
 	museum *skycrypttypes.Museum,
 	members []*models.MemberStats,
 	enabledPacks []string,
-) (*models.CombinedOutput, error) {
+) *models.CombinedOutput {
 	member := profile.Members[mowojang.UUID]
 	if member.Inventory == nil {
 		member.Inventory = &skycrypttypes.Inventory{}
@@ -58,22 +58,11 @@ func GetCombined(
 		specifiedInventories[fmt.Sprintf("%s_4", inventoryId)] = layout.EquipmentSlot4
 	}
 
-	decodedItems, err := skyhelpernetworthgo.CalculateFromSpecifiedInventories(specifiedInventories,
-		skyhelpernetworthgo.NetworthOptions{
-			IncludeItemData:  true,
-			KeepInvalidItems: true,
-		}.ToInternal())
-	if err != nil {
-		return nil, fmt.Errorf("failed to calculate networth: %v", err)
-	}
+	decodedItems := decodeInventories(specifiedInventories)
 
 	totalCap := 0
-	for inventoryId := range specifiedInventories {
-		invType := decodedItems.Types[inventoryId]
-		if invType == nil {
-			continue
-		}
-		totalCap += len(invType.Items)
+	for _, items := range decodedItems {
+		totalCap += len(items)
 	}
 
 	processedItems := make(map[string][]models.ProcessedItem, len(specifiedInventories))
@@ -102,19 +91,10 @@ func GetCombined(
 	neuItemCache := map[string]models.NEUItem{}
 
 	toProcess := make([]processedInventory, 0, len(specifiedInventories))
-	for inventoryId := range specifiedInventories {
-		invType := decodedItems.Types[inventoryId]
-		if invType == nil || len(invType.Items) == 0 {
-			continue
+	for inventoryId, items := range decodedItems {
+		if len(items) > 0 {
+			toProcess = append(toProcess, processedInventory{id: inventoryId, items: items})
 		}
-		items := make([]*skycrypttypes.Item, len(invType.Items))
-		for i, item := range invType.Items {
-			items[i] = item.ItemData
-			if items[i] != nil {
-				items[i].Price = item.Price
-			}
-		}
-		toProcess = append(toProcess, processedInventory{id: inventoryId, items: items})
 	}
 	// In a fixed order: which of two equal items the gear sections pick depends on it, and map order changed the
 	// pick, and the response's ETag, from one build to the next.
@@ -201,7 +181,7 @@ func GetCombined(
 		CrimsonIsle: crimsonIsle,
 		Rift:        rift,
 		Misc:        misc,
-	}, nil
+	}
 }
 
 // memberUsernameMap maps members to their names. A name still being looked up is empty.
