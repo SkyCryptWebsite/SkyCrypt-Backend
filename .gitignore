@@ -148,9 +148,6 @@ profile.cov
 # cache
 cache/
 
-# item data the backend downloads (and the copies it swaps in and out)
-NotEnoughUpdates-REPO*/
-
 # Logs
 logs/
 ### Node ###
