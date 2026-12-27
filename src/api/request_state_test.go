@@ -28,6 +28,22 @@ func TestWithFallbackCacheOnlyNeverFetches(t *testing.T) {
 	}
 }
 
+// A hanging upstream uses up the request's deadline. The stored copy must still be readable then.
+func TestWithFallbackReadsStoreAfterDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(WithRequestState(context.Background(), &RequestState{}), time.Millisecond)
+	defer cancel()
+
+	body, fresh, err := withFallback(ctx, func() ([]byte, error) {
+		<-ctx.Done()
+		return nil, upstreamError("Hypixel", ctx.Err())
+	}, func(ctx context.Context) ([]byte, time.Time, bool) {
+		return []byte(`{}`), time.Now(), ctx.Err() == nil
+	})
+	if err != nil || fresh || string(body) != `{}` {
+		t.Fatalf("got body=%q fresh=%v err=%v, want the stored copy", body, fresh, err)
+	}
+}
+
 func TestWithFallbackFetchesForFullAccess(t *testing.T) {
 	ctx := WithRequestState(context.Background(), &RequestState{})
 

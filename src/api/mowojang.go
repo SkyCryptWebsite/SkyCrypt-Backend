@@ -445,7 +445,9 @@ func getUUIDFromMojangContext(ctx context.Context, username string, shouldThrowE
 			_ = resp.Body.Close()
 		}
 		// Both mowojang and Mojang failed: the last known identity is better than none.
-		if uuid, _, _, ok := store.LookupUUID(ctx, username); ok {
+		storedCtx, cancel := storedReadContext(ctx)
+		defer cancel()
+		if uuid, _, _, ok := store.LookupUUID(storedCtx, username); ok {
 			return uuid, nil
 		}
 		if err == nil {
@@ -509,7 +511,9 @@ func resolvePlayerFromMojangContext(ctx context.Context, uuid string) (*models.M
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
-		if name, ok := store.LookupName(ctx, uuid); ok {
+		storedCtx, cancel := storedReadContext(ctx)
+		defer cancel()
+		if name, ok := store.LookupName(storedCtx, uuid); ok {
 			// Kept briefly, so the rest of this build and the next few requests don't ask Mojang again while it is
 			// failing or rate limiting.
 			usernameLocalCache.Set(fmt.Sprintf("username:%s", uuid), name, storedNameCacheTTL)
