@@ -638,18 +638,21 @@ func scanRecords(ctx context.Context, pool *pgxpool.Pool, sql string, each func(
 	return rows.Err()
 }
 
-// warnAboutEviction says so at startup when Redis may evict leaderboards.
+// warnAboutEviction says so when Redis may evict leaderboards, or refuses all writes once its memory is full.
 func warnAboutEviction(ctx context.Context) {
 	client, err := db.Redis()
 	if err != nil {
 		return
 	}
-	config, err := client.ConfigGet(ctx, "maxmemory-policy").Result()
+	config, err := client.ConfigGet(ctx, "maxmemory*").Result()
 	if err != nil {
 		return
 	}
-	if policy := config["maxmemory-policy"]; strings.HasPrefix(policy, "allkeys") {
+	policy := config["maxmemory-policy"]
+	if strings.HasPrefix(policy, "allkeys") {
 		fmt.Printf("[STORE] Redis evicts with %s, which can drop leaderboards; use volatile-lfu (they get rebuilt, but go missing until then)\n", policy)
+	} else if limit := config["maxmemory"]; policy == "noeviction" && limit != "" && limit != "0" {
+		fmt.Printf("[STORE] Redis has a memory limit with noeviction, so all writes fail once it is full; use volatile-lfu\n")
 	}
 }
 
