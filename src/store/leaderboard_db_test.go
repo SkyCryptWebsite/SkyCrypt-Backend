@@ -512,3 +512,22 @@ func TestLeaderboardReadsDoNotExhaustThePool(t *testing.T) {
 		}
 	}
 }
+
+// Beta and production share one Redis: a rebuild by one version must not make the other's due.
+func TestReadyKeyIsPerVersion(t *testing.T) {
+	ctx := testDatabase(t)
+	testRedis(t, ctx)
+	client, _ := db.Redis()
+	if err := client.Set(ctx, "lb:ready", "1000:3", 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rebuildBoards(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.Get(ctx, "lb:ready").Val(); got != "1000:3" {
+		t.Errorf("the other version's key is now %q", got)
+	}
+	if page, err := LeaderboardPage(ctx, "skyblock_level", "all", 0, 1); err != nil || !page.Ready {
+		t.Errorf("page = %+v %v, want it ready", page, err)
+	}
+}

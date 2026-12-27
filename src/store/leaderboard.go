@@ -37,7 +37,6 @@ var modeNames = map[int16]string{0: "normal", 1: "ironman", 2: "stranded", 3: "b
 
 const (
 	defaultBoardSize = 1000
-	readyKey         = "lb:ready"
 	// rebuiltKey is set for rebuildEvery after a full rebuild. It lives in Redis so that a restart, which every
 	// deploy is, doesn't rebuild the boards again: a rebuild scans every stored member and took most of the CPU and
 	// a few hundred MB for the first minutes after each start.
@@ -67,8 +66,10 @@ func BoardSize() int64 {
 
 func boardKey(stat, mode string) string { return "lb:" + stat + ":" + mode }
 
-// readyValue changes when the boards must be rebuilt: another size or another set of stats.
-func readyValue() string { return fmt.Sprintf("%d:%d", BoardSize(), statsVersion) }
+// readyKey exists once the boards were built with this size and set of stats. Beta and production share one Redis, so
+// each version has its own key: with one key for both, every rebuild made the other's due again. It has no expiry,
+// because those keys are the ones Redis evicts.
+func readyKey() string { return fmt.Sprintf("lb:ready:%d:%d", BoardSize(), statsVersion) }
 
 func boardScore(key string, value int64) float64 {
 	if Ascending(key) {
@@ -282,10 +283,9 @@ func runLeaderboards() {
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 		if client, err := db.Redis(); err == nil {
-			ready, _ := client.Get(ctx, readyKey).Result()
-			recent, recentErr := client.Exists(ctx, rebuiltKey).Result()
-			due := ready != readyValue() || recent == 0
-			if recentErr == nil && !due && time.Since(repaired) >= repairEvery {
+			present, presentErr := client.Exists(ctx, readyKey(), rebuiltKey).Result()
+			due := present < 2
+			if presentErr == nil && !due && time.Since(repaired) >= repairEvery {
 				if lost, err := lostBoards(ctx, client); err != nil {
 					fmt.Printf("[STORE] could not check the leaderboards: %v\n", err)
 				} else if len(lost) > 0 {
@@ -294,7 +294,7 @@ func runLeaderboards() {
 					due, repaired = true, time.Now()
 				}
 			}
-			if recentErr == nil && due {
+			if presentErr == nil && due {
 				if err := rebuildBoards(ctx); err != nil && !errors.Is(err, errNoRebuildLock) {
 					fmt.Printf("[STORE] could not rebuild the leaderboards: %v\n", err)
 				}
@@ -537,7 +537,7 @@ func rebuildBoards(ctx context.Context) error {
 		fmt.Printf("[STORE] could not take hidden players off the rebuilt boards: %v\n", err)
 	}
 
-	if err := client.Set(ctx, readyKey, readyValue(), 0).Err(); err != nil {
+	if err := client.Set(ctx, readyKey(), 1, 0).Err(); err != nil {
 		return err
 	}
 	if err := client.Set(ctx, rebuiltKey, 1, rebuildEvery).Err(); err != nil {
@@ -701,14 +701,14 @@ func LeaderboardPage(ctx context.Context, key, mode string, offset, limit int64)
 	board := boardKey(key, mode)
 	pipe := client.Pipeline()
 	total := pipe.ZCard(ctx, board)
-	ready := pipe.Get(ctx, readyKey)
+	ready := pipe.Exists(ctx, readyKey())
 	lost := pipe.SIsMember(ctx, lostKey, board)
 	ranked := pipe.ZRevRangeWithScores(ctx, board, offset, offset+limit-1)
 	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
 		return Page{}, err
 	}
 
-	page := Page{Total: total.Val(), Ready: ready.Val() == readyValue() && !lost.Val()}
+	page := Page{Total: total.Val(), Ready: ready.Val() == 1 && !lost.Val()}
 	entities := make([]string, 0, len(ranked.Val()))
 	scores := map[string]float64{}
 	ranks := make([]int64, len(ranked.Val()))

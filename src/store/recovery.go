@@ -168,7 +168,7 @@ func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 
 	// The boards point at rows that are gone. Rebuild them from what is stored now.
 	if client, err := db.Redis(); err == nil {
-		_ = client.Del(ctx, readyKey).Err()
+		_ = client.Del(ctx, readyKey()).Err()
 	}
 	go func() {
 		rebuildCtx, cancel := context.WithTimeout(context.Background(), time.Hour)
