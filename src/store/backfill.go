@@ -25,15 +25,10 @@ func runStatsBackfill() {
 // backfillStats recomputes the values of every stored profile that has a member without values or with values from
 // an older statsVersion, and returns how many profiles it did.
 func backfillStats(ctx context.Context) (int, error) {
-	pool := postgres()
-	if pool == nil {
-		return 0, nil
-	}
-
 	var last [16]byte
 	done := 0
 	for {
-		rows, err := pool.Query(ctx, `SELECT p.profile_id, p.game_mode FROM profiles p
+		rows, err := postgres().Query(ctx, `SELECT p.profile_id, p.game_mode FROM profiles p
 			WHERE p.profile_id > $1 AND p.deleted_at IS NULL
 				AND EXISTS (SELECT 1 FROM blobs b WHERE b.profile_id = p.profile_id AND b.kind = $2)
 				AND EXISTS (SELECT 1 FROM profile_members m LEFT JOIN member_values v ON v.member_id = m.id

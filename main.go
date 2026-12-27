@@ -80,9 +80,7 @@ func main() {
 	prefork := preforkEnabled()
 	app := fiber.New(newAppConfig())
 
-	if telemetry.Enabled() {
-		app.Use(telemetry.RequestMiddleware(!utility.IsForensicsEnabled()))
-	}
+	app.Use(telemetry.RequestMiddleware(!utility.IsForensicsEnabled()))
 
 	// Before recover, so a recovered panic is still traced.
 	if utility.IsForensicsEnabled() {

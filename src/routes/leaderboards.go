@@ -3,7 +3,6 @@ package routes
 import (
 	"context"
 	"crypto/subtle"
-	"errors"
 	"os"
 	"skycrypt/src/api"
 	"skycrypt/src/models"
@@ -51,7 +50,7 @@ func registerLeaderboards(humaAPI huma.API) {
 		}
 		keys, err := store.StatKeys(ctx)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 
 		boards := make([]boardInfo, 0, len(keys))
@@ -114,7 +113,7 @@ func registerLeaderboards(humaAPI huma.API) {
 
 		page, err := store.LeaderboardPage(ctx, in.Leaderboard, in.Mode, (in.Page-1)*in.Limit, in.Limit)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 
 		out := models.LeaderboardPage{
@@ -149,7 +148,7 @@ func registerLeaderboards(humaAPI huma.API) {
 
 		profiles, err := store.PlayerRanks(ctx, uuid)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 		out := models.LeaderboardPlayerRanks{UUID: uuid, Size: store.BoardSize(), Profiles: []models.LeaderboardProfileRanks{}}
 		for _, profile := range profiles {
@@ -250,14 +249,9 @@ func leaderboardEntries(ctx context.Context, info boardInfo, entries []store.Ent
 	return out
 }
 
-func leaderboardError(err error) error {
-	switch {
-	case errors.Is(err, store.ErrUnknownMode):
-		return NewAPIError(fiber.StatusNotFound, codeUnknownLeaderboard, err.Error())
-	default:
-		store.LogUnavailable("a leaderboard request")
-		return NewAPIError(fiber.StatusServiceUnavailable, codeLeaderboardUnavailable, "Leaderboards are unavailable right now.")
-	}
+func leaderboardError() error {
+	store.LogUnavailable("a leaderboard request")
+	return NewAPIError(fiber.StatusServiceUnavailable, codeLeaderboardUnavailable, "Leaderboards are unavailable right now.")
 }
 
 // registerLeaderboardAdmin adds the moderation routes. They take only the frontend's server token, and are left out
@@ -278,7 +272,7 @@ func registerLeaderboardAdmin(humaAPI huma.API) {
 	}), func(ctx context.Context, _ *struct{}) (*struct{ Body models.LeaderboardHiddenList }, error) {
 		hidden, err := store.HiddenPlayers(ctx)
 		if err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 		out := &struct{ Body models.LeaderboardHiddenList }{Body: models.LeaderboardHiddenList{Hidden: []models.LeaderboardHiddenPlayer{}}}
 		for _, h := range hidden {
@@ -301,7 +295,7 @@ func registerLeaderboardAdmin(humaAPI huma.API) {
 		DefaultStatus: fiber.StatusNoContent,
 	}), func(ctx context.Context, in *hideInput) (*struct{}, error) {
 		if err := store.HidePlayer(ctx, in.UUID, in.Body.Reason); err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 		return nil, nil
 	})
@@ -316,7 +310,7 @@ func registerLeaderboardAdmin(humaAPI huma.API) {
 		UUID string `path:"uuid" pattern:"^[0-9a-f]{32}$" doc:"Minecraft UUID"`
 	}) (*struct{}, error) {
 		if err := store.UnhidePlayer(ctx, in.UUID); err != nil {
-			return nil, leaderboardError(err)
+			return nil, leaderboardError()
 		}
 		return nil, nil
 	})

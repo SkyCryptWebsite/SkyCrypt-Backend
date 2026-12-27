@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"strconv"
@@ -150,9 +149,6 @@ func useDict(kind int16, id int32, dict []byte) error {
 	if value, ok := kindEncoders.Load(kind); ok && value.(*encoderSet).dictID == id {
 		return nil
 	}
-	if got, ok := dictID(dict); !ok || got != uint32(id) {
-		return fmt.Errorf("store: dictionary %d has id %d in its header", id, got)
-	}
 	set, err := newEncoderSet(id, dict)
 	if err != nil {
 		return err
@@ -162,14 +158,6 @@ func useDict(kind int16, id int32, dict []byte) error {
 	}
 	kindEncoders.Store(kind, set)
 	return nil
-}
-
-// dictID reads the id from a zstd dictionary header: magic 0xEC30A437, then the id, both little-endian.
-func dictID(dict []byte) (uint32, bool) {
-	if len(dict) < 8 || binary.LittleEndian.Uint32(dict) != 0xEC30A437 {
-		return 0, false
-	}
-	return binary.LittleEndian.Uint32(dict[4:]), true
 }
 
 // loadDicts sets up the newest dictionary of every kind for writing.

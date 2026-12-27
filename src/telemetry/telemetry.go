@@ -102,9 +102,6 @@ func Init() {
 	fmt.Printf("[TELEMETRY] on: sending logs, traces and metrics as %s %s (%s)\n", serviceName, version, channel)
 }
 
-// Enabled reports whether telemetry is exported.
-func Enabled() bool { return current.Load() != nil }
-
 // Core exports what is logged to it, at every level. It is nil while telemetry is off.
 func Core() zapcore.Core {
 	if p := current.Load(); p != nil {

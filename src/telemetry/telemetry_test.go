@@ -89,7 +89,7 @@ func TestOffWithoutEndpoint(t *testing.T) {
 	stdout, logOutput := os.Stdout, log.Writer()
 	start(t, "")
 
-	if Enabled() || Core() != nil {
+	if Core() != nil {
 		t.Error("telemetry is on without an endpoint")
 	}
 	if os.Stdout != stdout || Stdout() != stdout || log.Writer() != logOutput {
@@ -121,7 +121,7 @@ func TestOffWithoutEndpoint(t *testing.T) {
 
 func TestInvalidEndpointStaysOff(t *testing.T) {
 	start(t, "skycrypt-hyperdx:4318")
-	if Enabled() {
+	if Core() != nil {
 		t.Error("telemetry is on with an endpoint that isn't a URL")
 	}
 }

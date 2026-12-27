@@ -62,19 +62,17 @@ func Init(ctx context.Context) error {
 	enabled.Store(true)
 	logStarted(latestVersion())
 
-	workersOnce.Do(func() {
-		go runIngest()
-		go runLegacyImport()
-		go runEviction()
-		go runDictTraining()
-		go runArchive()
-		warnAboutEviction(ctx)
-		go runStatsBackfill()
-		wrapped.Start()
-		go runWrappedCopy()
-		go runLeaderboards()
-		go runHealthCheck()
-	})
+	go runIngest()
+	go runLegacyImport()
+	go runEviction()
+	go runDictTraining()
+	go runArchive()
+	warnAboutEviction(ctx)
+	go runStatsBackfill()
+	wrapped.Start()
+	go runWrappedCopy()
+	go runLeaderboards()
+	go runHealthCheck()
 	return nil
 }
 

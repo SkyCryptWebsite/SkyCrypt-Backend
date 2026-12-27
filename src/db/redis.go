@@ -157,9 +157,7 @@ func InitRedis(addr string, password string, db int) error {
 		// v9 ignores context deadlines unless this is set; v8 always honored them.
 		ContextTimeoutEnabled: true,
 	})
-	if telemetry.Enabled() {
-		redisClient.AddHook(telemetry.RedisHook())
-	}
+	redisClient.AddHook(telemetry.RedisHook())
 
 	// Retry ping in case Redis is still loading its dataset
 	maxRetries := 30

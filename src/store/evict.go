@@ -39,20 +39,19 @@ func runEviction() {
 	var lastOrphanCheck time.Time
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-		if pool := postgres(); pool != nil {
-			if err := evict(ctx, pool); err != nil {
-				fmt.Printf("[STORE] eviction failed: %v\n", err)
-			}
-			if time.Since(lastOrphanCheck) >= orphanCheckEvery {
-				lastOrphanCheck = time.Now()
-				if n, err := deleteInBatches(ctx, pool, `DELETE FROM players WHERE ctid = ANY(ARRAY(
-					SELECT p.ctid FROM players p WHERE p.touched_at < now() - make_interval(secs => $2)
-						AND NOT EXISTS (SELECT 1 FROM profile_members m WHERE m.player_uuid = p.uuid)
-					LIMIT $1)) RETURNING 0`, orphanPlayerAge.Seconds()); err != nil {
-					fmt.Printf("[STORE] could not expire players: %v\n", err)
-				} else if n.rows > 0 {
-					fmt.Printf("[STORE] expired %d players\n", n.rows)
-				}
+		pool := postgres()
+		if err := evict(ctx, pool); err != nil {
+			fmt.Printf("[STORE] eviction failed: %v\n", err)
+		}
+		if time.Since(lastOrphanCheck) >= orphanCheckEvery {
+			lastOrphanCheck = time.Now()
+			if n, err := deleteInBatches(ctx, pool, `DELETE FROM players WHERE ctid = ANY(ARRAY(
+				SELECT p.ctid FROM players p WHERE p.touched_at < now() - make_interval(secs => $2)
+					AND NOT EXISTS (SELECT 1 FROM profile_members m WHERE m.player_uuid = p.uuid)
+				LIMIT $1)) RETURNING 0`, orphanPlayerAge.Seconds()); err != nil {
+				fmt.Printf("[STORE] could not expire players: %v\n", err)
+			} else if n.rows > 0 {
+				fmt.Printf("[STORE] expired %d players\n", n.rows)
 			}
 		}
 		cancel()

@@ -36,9 +36,7 @@ func InitPostgres(url string) error {
 	} else {
 		config.MaxConns = 8
 	}
-	if telemetry.Enabled() {
-		config.ConnConfig.Tracer = telemetry.PostgresTracer{}
-	}
+	config.ConnConfig.Tracer = telemetry.PostgresTracer{}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

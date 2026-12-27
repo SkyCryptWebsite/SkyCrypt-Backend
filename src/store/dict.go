@@ -37,13 +37,11 @@ const (
 func runDictTraining() {
 	for {
 		// Another parent may have trained one. Without this, this one keeps writing with what it had when it started.
-		if pool := postgres(); pool != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			if err := loadDicts(ctx, pool); err != nil {
-				fmt.Printf("[STORE] could not load the dictionaries: %v\n", err)
-			}
-			cancel()
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		if err := loadDicts(ctx, postgres()); err != nil {
+			fmt.Printf("[STORE] could not load the dictionaries: %v\n", err)
 		}
+		cancel()
 		for _, kind := range dictKinds {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 			if err := maybeTrainDict(ctx, kind); err != nil {
@@ -57,9 +55,6 @@ func runDictTraining() {
 
 func maybeTrainDict(ctx context.Context, kind int16) error {
 	pool := postgres()
-	if pool == nil {
-		return nil
-	}
 
 	var latestID int32
 	var latestAt time.Time

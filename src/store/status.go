@@ -72,11 +72,7 @@ func oneLine(text string) string {
 
 // logStarted prints what the store runs with, without credentials.
 func logStarted(version int) {
-	pool := db.Postgres()
-	if pool == nil {
-		return
-	}
-	config := pool.Config().ConnConfig
+	config := db.Postgres().Config().ConnConfig
 	fmt.Printf("[STORE] on: database %q at %s:%d, schema v%d, %s limit, leaderboards keep the top %d\n",
 		config.Database, config.Host, config.Port, version, formatBytes(storageLimit()), BoardSize())
 }
@@ -92,9 +88,6 @@ func runHealthCheck() {
 		case <-checkSchema:
 		}
 		pool := db.Postgres()
-		if pool == nil {
-			continue
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), recoverTimeout)
 		err := pool.Ping(ctx)
 		if db.IsMissingDatabase(err) {

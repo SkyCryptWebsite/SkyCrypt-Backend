@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -363,9 +362,6 @@ func copyIntoWrapped(ctx context.Context) error {
 	profiles, failed := 0, 0
 	for {
 		pool := postgres()
-		if pool == nil {
-			return errors.New("the store is unavailable")
-		}
 		rows, err := pool.Query(ctx, `SELECT profile_id, game_mode FROM profiles
 			WHERE profile_id > $1 AND deleted_at IS NULL AND game_mode <> $2 ORDER BY profile_id LIMIT $3`, last, gameModeBingo, wrappedCopyBatch)
 		if err != nil {

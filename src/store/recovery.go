@@ -31,12 +31,10 @@ const (
 )
 
 var (
-	databaseURL  string
-	workersOnce  sync.Once
-	watchOnce    sync.Once
-	checkSchema  = make(chan struct{}, 1)
-	schemaEpoch  atomic.Pointer[time.Time]
-	recoverMutex sync.Mutex
+	databaseURL string
+	watchOnce   sync.Once
+	checkSchema = make(chan struct{}, 1)
+	schemaEpoch atomic.Pointer[time.Time]
 )
 
 // Start connects to Postgres and starts the store. When that fails, the store is off until a background retry
@@ -143,9 +141,6 @@ func resetCaches() {
 // ensureSchema migrates again when the schema is gone or behind, and resets caches when it was recreated by
 // another process. Parent only.
 func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
-	recoverMutex.Lock()
-	defer recoverMutex.Unlock()
-
 	version, epoch, err := schemaState(ctx, pool)
 	if err != nil {
 		return err
@@ -198,12 +193,8 @@ func ensureSchema(ctx context.Context, pool *pgxpool.Pool) error {
 func runChildWatch() {
 	for {
 		time.Sleep(healthCheckEvery)
-		pool := db.Postgres()
-		if pool == nil {
-			continue
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		version, epoch, err := schemaState(ctx, pool)
+		version, epoch, err := schemaState(ctx, db.Postgres())
 		cancel()
 		if err != nil || version != latestVersion() {
 			continue

@@ -53,7 +53,6 @@ const (
 )
 
 var (
-	ErrUnknownMode   = errors.New("unknown leaderboard mode")
 	ErrUnavailable   = errors.New("leaderboards are unavailable")
 	errNoRebuildLock = errors.New("another process is rebuilding the leaderboards")
 )
@@ -80,15 +79,6 @@ func boardScore(key string, value int64) float64 {
 
 func memberEntity(id int64) string  { return "m" + strconv.FormatInt(id, 10) }
 func profileEntity(id int64) string { return "p" + strconv.FormatInt(id, 10) }
-
-func isMode(mode string) bool {
-	for _, m := range Modes {
-		if m == mode {
-			return true
-		}
-	}
-	return false
-}
 
 // putScript adds an entry and trims the board to its size. It returns the lowest score left once the board is full,
 // which the caller remembers to skip values that can't get on. A known board that isn't there was lost.
@@ -700,9 +690,6 @@ func scoreAbove(score float64) string {
 
 // LeaderboardPage returns entries offset to offset+limit-1 of a board, best first.
 func LeaderboardPage(ctx context.Context, key, mode string, offset, limit int64) (Page, error) {
-	if !isMode(mode) {
-		return Page{}, ErrUnknownMode
-	}
 	client, err := db.Redis()
 	if err != nil || postgres() == nil {
 		return Page{}, ErrUnavailable
