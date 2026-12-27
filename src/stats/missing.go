@@ -16,29 +16,7 @@ import (
 	skyhelpernetworthgo "github.com/SkyCryptWebsite/SkyHelper-Networth-Go"
 )
 
-func hasAccessory(accessories *[]models.InsertAccessory, id string, rarity string, ignoreRarity bool) bool {
-	for _, accessory := range *accessories {
-		if accessory.Id == id {
-			if ignoreRarity {
-				return true
-			}
-
-			itemRarity := slices.Index(constants.RARITIES, accessory.Rarity)
-			if accessory.Recombobulated {
-				itemRarity--
-			}
-
-			if itemRarity >= slices.Index(constants.RARITIES, rarity) {
-				return true
-			}
-		}
-	}
-
-	return false
-}
-
-// accessoryOwnership answers hasAccessory from a map. It holds the highest effective rarity owned per ID, which
-// is all hasAccessory compares against.
+// accessoryOwnership holds the highest rarity owned per ID, before recombobulation.
 type accessoryOwnership map[string]int
 
 func ownedAccessories(accessories []models.InsertAccessory) accessoryOwnership {
@@ -161,33 +139,17 @@ func getMagicalPowerData(accessories *[]models.InsertAccessory, userProfile *sky
 	return output
 }
 
-// accessoryRef is the part of a known accessory getMissing compares. The catalog's ~700 entries used to be copied
-// into full InsertAccessory values (each carrying an empty ProcessedItem) three times per build: about 2% of all
-// allocation in production.
-type accessoryRef struct {
-	id     string
-	rarity string
-}
-
-func getMissing(accessories *[]models.InsertAccessory, accessoryIds []models.AccessoryIds) models.MissingOutput {
+func getMissing(accessories *[]models.InsertAccessory) models.MissingOutput {
 	ACCESSORIES := constants.GetAllAccessories()
-	unique := make([]accessoryRef, len(ACCESSORIES))
-	for i, acc := range ACCESSORIES {
-		unique[i] = accessoryRef{id: acc.SkyBlockID, rarity: acc.Rarity}
-	}
-
-	for _, item := range unique {
-		var aliases, exists = constants.ACCESSORY_ALIASES[item.id]
+	for _, item := range ACCESSORIES {
+		var aliases, exists = constants.ACCESSORY_ALIASES[item.SkyBlockID]
 		if !exists {
 			continue
 		}
 
 		for _, duplicate := range aliases {
-			if hasAccessory(accessories, duplicate, "", true) {
-				accessory, found := getAccessory(accessories, duplicate)
-				if found {
-					accessory.Id = item.id
-				}
+			if accessory, found := getAccessory(accessories, duplicate); found {
+				accessory.Id = item.SkyBlockID
 			}
 		}
 	}
@@ -196,15 +158,15 @@ func getMissing(accessories *[]models.InsertAccessory, accessoryIds []models.Acc
 	// for each of the ~700 known accessories.
 	owned := ownedAccessories(*accessories)
 
-	filteredMissing := make([]accessoryRef, 0, len(unique))
-	for _, missingAccessory := range unique {
-		if owned.has(missingAccessory.id, missingAccessory.rarity, true) {
+	filteredMissing := make([]constants.Accessory, 0, len(ACCESSORIES))
+	for _, missingAccessory := range ACCESSORIES {
+		if owned.has(missingAccessory.SkyBlockID, missingAccessory.Rarity, true) {
 			continue
 		}
 
 		shouldKeep := true
-		for _, upgrade := range constants.GetUpgradeList(missingAccessory.id) {
-			if owned.has(upgrade, missingAccessory.rarity, false) {
+		for _, upgrade := range constants.GetUpgradeList(missingAccessory.SkyBlockID) {
+			if owned.has(upgrade, missingAccessory.Rarity, false) {
 				shouldKeep = false
 				break
 			}
@@ -218,16 +180,16 @@ func getMissing(accessories *[]models.InsertAccessory, accessoryIds []models.Acc
 	upgrades := make([]models.ProcessedItem, 0)
 	other := make([]models.ProcessedItem, 0)
 	for _, missingAccessory := range filteredMissing {
-		accessory, _ := constants.GetItem(missingAccessory.id)
+		accessory, _ := constants.GetItem(missingAccessory.SkyBlockID)
 		object := models.ProcessedItem{
 			Texture:     accessory.Texture,
 			DisplayName: accessory.Name,
-			Rarity:      missingAccessory.rarity,
-			Id:          missingAccessory.id,
+			Rarity:      missingAccessory.Rarity,
+			Id:          missingAccessory.SkyBlockID,
 		}
 
 		// Wiki links
-		NEUItem, err := notenoughupdates.GetItem(missingAccessory.id)
+		NEUItem, err := notenoughupdates.GetItem(missingAccessory.SkyBlockID)
 		if err == nil && len(NEUItem.Wiki) > 0 {
 			if len(NEUItem.Wiki) == 1 {
 				if !strings.HasPrefix(NEUItem.Wiki[0], "https://wiki.hypixel.net/") {
@@ -242,10 +204,10 @@ func getMissing(accessories *[]models.InsertAccessory, accessoryIds []models.Acc
 			}
 		}
 
-		upgradeList := constants.GetUpgradeList(missingAccessory.id)
-		specialAccessory, isSpecial := constants.SPECIAL_ACCESSORIES[missingAccessory.id]
+		upgradeList := constants.GetUpgradeList(missingAccessory.SkyBlockID)
+		specialAccessory, isSpecial := constants.SPECIAL_ACCESSORIES[missingAccessory.SkyBlockID]
 
-		if (len(upgradeList) > 0 && upgradeList[0] != missingAccessory.id) || (isSpecial && len(specialAccessory.Rarities) > 0) {
+		if (len(upgradeList) > 0 && upgradeList[0] != missingAccessory.SkyBlockID) || (isSpecial && len(specialAccessory.Rarities) > 0) {
 			upgrades = append(upgrades, object)
 		} else {
 			other = append(other, object)
@@ -253,9 +215,8 @@ func getMissing(accessories *[]models.InsertAccessory, accessoryIds []models.Acc
 	}
 
 	return models.MissingOutput{
-		Upgrades:     upgrades,
-		Other:        other,
-		AccessoryIds: accessoryIds,
+		Upgrades: upgrades,
+		Other:    other,
 	}
 }
 
@@ -329,12 +290,8 @@ func addMissingDataToTheAccessory(accessories *[]models.ProcessedItem, prices ma
 
 }
 
-func GetMissingAccessories(accessories models.AccessoriesOutput, userProfile *skycrypttypes.Member) *models.GetMissingAccessoresOutput {
-	if len(accessories.AccessoryIds) == 0 && accessories.Accessories == nil {
-		return &models.GetMissingAccessoresOutput{}
-	}
-
-	missingAccessories := getMissing(&accessories.Accessories, accessories.AccessoryIds)
+func GetMissingAccessories(accessories []models.InsertAccessory, userProfile *skycrypttypes.Member) *models.GetMissingAccessoresOutput {
+	missingAccessories := getMissing(&accessories)
 
 	prices, err := skyhelpernetworthgo.GetPrices(true, 0, 0)
 	if err == nil {
@@ -343,21 +300,21 @@ func GetMissingAccessories(accessories models.AccessoriesOutput, userProfile *sk
 	}
 
 	var activeAccessories []models.InsertAccessory
-	for _, accessory := range accessories.Accessories {
+	for _, accessory := range accessories {
 		if !accessory.IsInactive {
 			activeAccessories = append(activeAccessories, accessory)
 		}
 	}
 
-	processedItems := make([]models.ProcessedItem, len(accessories.Accessories))
-	for i, accessory := range accessories.Accessories {
+	processedItems := make([]models.ProcessedItem, len(accessories))
+	for i, accessory := range accessories {
 		processedItems[i] = accessory.ProcessedItem
 		processedItems[i].IsInactive = &accessory.IsInactive
 	}
 
 	output := &models.GetMissingAccessoresOutput{
 		Stats:               stats.GetStatsFromItems(processedItems),
-		Enrichments:         getEnrichments(accessories.Accessories),
+		Enrichments:         getEnrichments(accessories),
 		Unique:              len(activeAccessories),
 		Total:               constants.GetUniqueAccessoriesCount(),
 		Recombobulated:      GetRecombobulatedCount(activeAccessories),

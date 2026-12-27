@@ -250,9 +250,6 @@ func LoadSkyBlockItems(fromCache bool) error {
 
 	constants.SetItems(processItems(&items))
 
-	// fmt.Printf("[ITEMS] Loaded %d items in %s\n", len(constants.ITEMS), time.Since(timeNow))
-
-	// timeNow := time.Now()
 	collectionsCache, err := redis.Get("skyblock_collections")
 	var collections map[string]models.HypixelCollection
 	if fromCache || (collectionsCache != "" && err == nil) {

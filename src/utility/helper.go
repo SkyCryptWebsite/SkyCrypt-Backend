@@ -136,13 +136,6 @@ func Min(a, b int) int {
 	return b
 }
 
-func Max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // titleCasers reuses Casers, which are costly to build and unsafe to share between goroutines.
 var titleCasers = sync.Pool{New: func() any {
 	caser := cases.Title(language.English)
@@ -439,33 +432,6 @@ func isWordChar(c byte) bool {
 	return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
-func CompareInts(a, b int) int {
-	if a < b {
-		return -1
-	} else if a > b {
-		return 1
-	}
-	return 0
-}
-
-func CompareStrings(a, b string) int {
-	if a < b {
-		return -1
-	} else if a > b {
-		return 1
-	}
-	return 0
-}
-
-func CompareBooleans(a, b bool) int {
-	if a == b {
-		return 0
-	} else if a && !b {
-		return 1
-	}
-	return -1
-}
-
 func Filter[T any](slice []T, predicate func(T) bool) []T {
 	var result []T
 	for _, item := range slice {
@@ -474,21 +440,6 @@ func Filter[T any](slice []T, predicate func(T) bool) []T {
 		}
 	}
 	return result
-}
-
-func SortBy[T any](slice []T, compare func(T, T) int) []T {
-	sort.Slice(slice, func(i, j int) bool {
-		return compare(slice[i], slice[j]) < 0
-	})
-	return slice
-}
-
-func Sum(slice []float64) float64 {
-	var total float64
-	for _, value := range slice {
-		total += value
-	}
-	return total
 }
 
 func RoundFloat(value float64, precision int) float64 {
@@ -502,14 +453,6 @@ func RoundFloat(value float64, precision int) float64 {
 func SortInts(slice []int) []int {
 	sort.Ints(slice)
 	return slice
-}
-
-func SumInt(slice []int) int {
-	total := 0
-	for _, value := range slice {
-		total += value
-	}
-	return total
 }
 
 func SortSlice[T any](slice []T, less func(i, j int) bool) {

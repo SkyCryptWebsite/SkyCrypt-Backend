@@ -1,41 +1,15 @@
 package constants
 
 import (
-	"fmt"
-	"os"
 	"skycrypt/src/models"
 	"slices"
 	"strings"
 	"sync/atomic"
-
-	"github.com/joho/godotenv"
 )
 
-// TODO: Resolve import cycle with helper.go
-func getDomain() string {
-	output := os.Getenv("DOMAIN")
-	if output != "" {
-		return output
-	}
-
-	_ = godotenv.Load()
-	output = os.Getenv("DOMAIN")
-	if output != "" {
-		return output
-	}
-
-	if os.Getenv("DEV") == "true" {
-		return "http://localhost:8080"
-	}
-
-	return "https://sky.shiiyu.moe"
-}
-
 type Accessory struct {
-	Name       string `json:"name"`
-	SkyBlockID string `json:"skyblock_id"`
-	Texture    string `json:"texture"`
-	Rarity     string `json:"rarity"`
+	SkyBlockID string
+	Rarity     string
 }
 
 type specialAccessoryConstant struct {
@@ -51,18 +25,10 @@ type accessoryUpgrade struct {
 	Cost map[string]int `json:"cost"`
 }
 
-type ExtraAccessory struct {
-	ID      string `json:"id"`
-	Texture string `json:"texture"`
-	Name    string `json:"name"`
-	Rarity  string `json:"rarity"`
-}
-
 // accessoryCatalog is everything derived from the item list that requests need. It is rebuilt when items load
 // and swapped in whole, so readers need no lock and never rebuild it themselves.
 type accessoryCatalog struct {
 	all        []Accessory
-	max        []Accessory
 	unique     int
 	recombable int
 }
@@ -127,7 +93,6 @@ func rebuildAccessories() {
 	maxAccessories := buildMaxAccessories(all)
 	accessories.Store(&accessoryCatalog{
 		all:        all,
-		max:        maxAccessories,
 		unique:     countUniqueAccessories(maxAccessories),
 		recombable: countRecombableAccessories(maxAccessories),
 	})
@@ -256,17 +221,6 @@ var ACCESSORY_ALIASES = map[string][]string{
 	"SOUL_CAMPFIRE_TALISMAN_21": {"SOUL_CAMPFIRE_TALISMAN_22", "SOUL_CAMPFIRE_TALISMAN_23", "SOUL_CAMPFIRE_TALISMAN_24", "SOUL_CAMPFIRE_TALISMAN_25", "SOUL_CAMPFIRE_TALISMAN_26", "SOUL_CAMPFIRE_TALISMAN_27", "SOUL_CAMPFIRE_TALISMAN_28", "SOUL_CAMPFIRE_TALISMAN_29"},
 }
 
-var extraAccessories = []ExtraAccessory{
-	/*
-	  {
-	    id: "ID",
-	    texture: "TEXTURE",
-	    name: "NAME",
-	    rarity: "RARITY",
-	  },
-	*/
-}
-
 var SPECIAL_ACCESSORIES = map[string]specialAccessoryConstant{
 	"BOOK_OF_PROGRESSION": {
 		AllowsRecomb:     false,
@@ -336,11 +290,6 @@ var MAGICAL_POWER = map[string]int{
 	"very_special": 5,
 }
 
-func findInAliases(id string) bool {
-	_, isAlias := aliasToBase[id]
-	return isAlias
-}
-
 // GetAllAccessories returns the shared accessory list. Treat it as read-only.
 func GetAllAccessories() []Accessory {
 	return loadCatalog().all
@@ -348,7 +297,6 @@ func GetAllAccessories() []Accessory {
 
 func buildAllAccessories(items []models.ProcessedHypixelItem) []Accessory {
 	var output []Accessory
-	domain := getDomain()
 
 	for _, item := range items {
 		if slices.Contains(ignoredAccessories, item.SkyblockID) {
@@ -359,55 +307,17 @@ func buildAllAccessories(items []models.ProcessedHypixelItem) []Accessory {
 			continue
 		}
 
-		if findInAliases(item.SkyblockID) {
+		if _, isAlias := aliasToBase[item.SkyblockID]; isAlias {
 			continue
 		}
 
-		texturePath := ""
-		if item.Texture != "" {
-			texturePath = fmt.Sprintf("%s/api/head/%s", domain, item.Texture)
-		} else {
-			texturePath = fmt.Sprintf("%s/api/item/%s:%d", domain, item.Material, item.Damage)
+		output = append(output, Accessory{SkyBlockID: item.SkyblockID, Rarity: item.Rarity})
+		for _, rarity := range SPECIAL_ACCESSORIES[item.SkyblockID].Rarities {
+			output = append(output, Accessory{SkyBlockID: item.SkyblockID, Rarity: rarity})
 		}
-
-		accessory := Accessory{
-			SkyBlockID: item.SkyblockID,
-			Texture:    texturePath,
-			Rarity:     item.Rarity,
-			Name:       item.Name,
-		}
-
-		output = append(output, accessory)
-
-		if specialAccessory, exists := SPECIAL_ACCESSORIES[item.SkyblockID]; exists && len(specialAccessory.Rarities) > 0 {
-			for _, rarity := range specialAccessory.Rarities {
-				specialAccessoryItem := Accessory{
-					SkyBlockID: item.SkyblockID,
-					Texture:    texturePath,
-					Rarity:     rarity,
-					Name:       item.Name,
-				}
-				output = append(output, specialAccessoryItem)
-				// fmt.Printf("[ACCESSORIES] Added special accessory %s with rarity %s\n", specialAccessoryItem.SkyBlockID, specialAccessoryItem.Rarity)
-			}
-		}
-	}
-
-	for _, extra := range extraAccessories {
-		output = append(output, Accessory{
-			SkyBlockID: extra.ID,
-			Texture:    extra.Texture,
-			Rarity:     extra.Rarity,
-			Name:       extra.Name,
-		})
 	}
 
 	return output
-}
-
-// GetMaxAccessories returns the shared list of accessories at the top of their upgrade chain. Treat it as read-only.
-func GetMaxAccessories() []Accessory {
-	return loadCatalog().max
 }
 
 func buildMaxAccessories(allAccessories []Accessory) []Accessory {

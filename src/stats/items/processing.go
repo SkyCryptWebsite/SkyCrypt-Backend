@@ -233,7 +233,6 @@ func processItemWithStats(item *skycrypttypes.Item, source string, neuItemCache 
 		}
 
 		itemId := mbr.GetVanillaItemId(mbr.ItemModel{
-			// ItemId:     item.Tag.ItemModel,
 			NumericId:  numericId,
 			ItemDamage: damage,
 		})

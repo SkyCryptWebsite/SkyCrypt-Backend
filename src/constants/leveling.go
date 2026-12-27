@@ -16,8 +16,6 @@ var DEFAULT_SKILL_CAPS = map[string]int{
 	"hunting":       50,
 }
 
-const NON_RUNECRAFTING_LEVEL_CAP = 3
-
 var MaxedSkillCaps = map[string]int{
 	"farming":  60,
 	"taming":   60,

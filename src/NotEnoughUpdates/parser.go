@@ -11,14 +11,10 @@ import (
 )
 
 func ParseNEURepository() error {
-	// timeNow := time.Now()
-
 	constantsPath := "NotEnoughUpdates-REPO/constants"
 	if _, err := os.Stat(constantsPath); os.IsNotExist(err) {
 		return fmt.Errorf("constants directory does not exist: %w", err)
 	}
-
-	//fmt.Println("[NOT-ENOUGH-UPDATES] Parsing NEU repository...")
 
 	constants, err := os.ReadDir(constantsPath)
 	if err != nil {
@@ -35,7 +31,6 @@ func ParseNEURepository() error {
 
 	for _, constant := range constants {
 		if constant.IsDir() {
-			// fmt.Printf("[NOT-ENOUGH-UPDATES] Skipping directory: %s\n", constant.Name())
 			continue
 		}
 
@@ -181,8 +176,6 @@ func ParseNEURepository() error {
 			parsed.MaxEnchants = maxEnchants
 		}
 	}
-
-	// fmt.Printf("[NOT-ENOUGH-UPDATES] Parsing completed in %s on %v\n", time.Since(timeNow), os.Getpid())
 
 	neuConstants.Store(&parsed)
 	return nil

@@ -164,12 +164,6 @@ func SetupRoutes(app *fiber.App) {
 
 		// Weak tags survive the compress middleware, which replaces strong ones with a hash of the compressed body.
 		app.Use(etag.New(etag.Config{Weak: true}))
-		/*
-			app.Use("/api", cache.New(cache.Config{
-				Expiration:   5 * time.Minute,
-				DisableCacheControl: false,
-			})
-		*/
 	}
 
 	// api.shiiyu.moe serves the API reference at its root and the endpoints under /api.

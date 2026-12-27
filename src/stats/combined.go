@@ -185,7 +185,7 @@ func GetCombinedContext(
 	}
 
 	gear := GetGear(processedItems, allItems)
-	accessories := GetAccessories(userProfile, processedItems, enabledPacks)
+	accessories := GetAccessories(userProfile, processedItems)
 	pets := GetPets(userProfile, profile)
 	loadouts := GetLoadouts(
 		member.Loadout,

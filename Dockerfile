@@ -8,10 +8,6 @@ RUN apk add --no-cache git ca-certificates tzdata
 # Set working directory
 WORKDIR /app
 
-# Copy local dependencies first
-# COPY SkyCrypt-Types/ ../SkyCrypt-Types/
-# COPY SkyHelper-Networth-Go/ ../SkyHelper-Networth-Go/
-
 # Copy go mod files
 COPY go.mod go.sum ./
 

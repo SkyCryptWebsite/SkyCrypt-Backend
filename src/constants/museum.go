@@ -211,7 +211,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "combat",
 		Position:      20,
 		ProgressType:  "combat",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -228,7 +227,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "farming",
 		Position:      21,
 		ProgressType:  "farming",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -245,7 +243,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "mining",
 		Position:      22,
 		ProgressType:  "mining",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -262,7 +259,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "fishing",
 		Position:      23,
 		ProgressType:  "fishing",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -279,7 +275,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "foraging",
 		Position:      24,
 		ProgressType:  "foraging",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -296,7 +291,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "dungeoneering",
 		Position:      30,
 		ProgressType:  "dungeoneering",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -313,7 +307,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "hunting",
 		Position:      31,
 		ProgressType:  "hunting",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
@@ -337,7 +330,6 @@ var MUSEUM_INVENTORY = []models.MuseumInventoryItem{
 		InventoryType: "special",
 		Position:      32,
 		ProgressType:  "special",
-		ContainsItems: []models.MuseumInventoryItem{},
 	},
 	{
 		ProcessedItem: models.ProcessedItem{
