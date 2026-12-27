@@ -1057,44 +1057,6 @@ func PlayerRanks(ctx context.Context, uuidText string) ([]ProfileRanks, error) {
 	return out, nil
 }
 
-// HiddenPlayer is a player kept off the leaderboards.
-type HiddenPlayer struct {
-	UUID     string
-	Username string
-	Reason   string
-	HiddenAt time.Time
-}
-
-// HidePlayer takes a player off every leaderboard until UnhidePlayer. Their coops' profile entries stay.
-func HidePlayer(ctx context.Context, uuidText, reason string) error {
-	return setHidden(ctx, uuidText, func(uuid [16]byte) error {
-		_, err := postgres().Exec(ctx, `INSERT INTO lb_hidden (uuid, reason) VALUES ($1, $2)
-			ON CONFLICT (uuid) DO UPDATE SET reason = excluded.reason`, uuid, reason)
-		return err
-	})
-}
-
-func UnhidePlayer(ctx context.Context, uuidText string) error {
-	return setHidden(ctx, uuidText, func(uuid [16]byte) error {
-		_, err := postgres().Exec(ctx, `DELETE FROM lb_hidden WHERE uuid = $1`, uuid)
-		return err
-	})
-}
-
-func setHidden(ctx context.Context, uuidText string, change func([16]byte) error) error {
-	uuid, err := parseUUID(uuidText)
-	if err != nil {
-		return err
-	}
-	if postgres() == nil {
-		return ErrUnavailable
-	}
-	if err := change(uuid); err != nil {
-		return err
-	}
-	return reconcileMembers(ctx, `m.player_uuid = $1`, uuid)
-}
-
 // reconcileMembers puts every member record matching where (over profile_members m) on exactly the boards it
 // belongs on now: off when the member left, the profile was deleted or the player is hidden, back on otherwise. Only
 // records whose state changed are touched, each under its profile's lock.
@@ -1206,29 +1168,4 @@ func reconcileProfiles(ctx context.Context, profileIDs [][16]byte) error {
 		}
 	}
 	return nil
-}
-
-func HiddenPlayers(ctx context.Context) ([]HiddenPlayer, error) {
-	pool := postgres()
-	if pool == nil {
-		return nil, ErrUnavailable
-	}
-	rows, err := pool.Query(ctx, `SELECT h.uuid, coalesce(p.username, ''), h.reason, h.hidden_at
-		FROM lb_hidden h LEFT JOIN players p USING (uuid) ORDER BY h.hidden_at DESC`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []HiddenPlayer
-	for rows.Next() {
-		var uuid [16]byte
-		var hidden HiddenPlayer
-		if err := rows.Scan(&uuid, &hidden.Username, &hidden.Reason, &hidden.HiddenAt); err != nil {
-			return nil, err
-		}
-		hidden.UUID = formatUUID(uuid)
-		out = append(out, hidden)
-	}
-	return out, rows.Err()
 }
