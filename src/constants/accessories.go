@@ -10,6 +10,16 @@ import (
 type Accessory struct {
 	SkyBlockID string
 	Rarity     string
+	// Name and Texture are only set for extraAccessories. The rest have them in the item list.
+	Name    string
+	Texture string
+}
+
+type ExtraAccessory struct {
+	ID      string
+	Texture string
+	Name    string
+	Rarity  string
 }
 
 type specialAccessoryConstant struct {
@@ -221,6 +231,18 @@ var ACCESSORY_ALIASES = map[string][]string{
 	"SOUL_CAMPFIRE_TALISMAN_21": {"SOUL_CAMPFIRE_TALISMAN_22", "SOUL_CAMPFIRE_TALISMAN_23", "SOUL_CAMPFIRE_TALISMAN_24", "SOUL_CAMPFIRE_TALISMAN_25", "SOUL_CAMPFIRE_TALISMAN_26", "SOUL_CAMPFIRE_TALISMAN_27", "SOUL_CAMPFIRE_TALISMAN_28", "SOUL_CAMPFIRE_TALISMAN_29"},
 }
 
+// extraAccessories are accessories Hypixel's item list doesn't have (yet).
+var extraAccessories = []ExtraAccessory{
+	/*
+		{
+			ID:      "ID",
+			Texture: "TEXTURE",
+			Name:    "NAME",
+			Rarity:  "RARITY",
+		},
+	*/
+}
+
 var SPECIAL_ACCESSORIES = map[string]specialAccessoryConstant{
 	"BOOK_OF_PROGRESSION": {
 		AllowsRecomb:     false,
@@ -315,6 +337,10 @@ func buildAllAccessories(items []models.ProcessedHypixelItem) []Accessory {
 		for _, rarity := range SPECIAL_ACCESSORIES[item.SkyblockID].Rarities {
 			output = append(output, Accessory{SkyBlockID: item.SkyblockID, Rarity: rarity})
 		}
+	}
+
+	for _, extra := range extraAccessories {
+		output = append(output, Accessory{SkyBlockID: extra.ID, Rarity: extra.Rarity, Name: extra.Name, Texture: extra.Texture})
 	}
 
 	return output
