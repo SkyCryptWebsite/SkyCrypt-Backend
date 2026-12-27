@@ -48,9 +48,6 @@ func TestFormatMembersUsesKnownPlayer(t *testing.T) {
 func TestFormatMembersDefersNames(t *testing.T) {
 	known, other := "0123456789abcdef0123456789abcdef", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb01"
 	profile := &skycrypttypes.Profile{ProfileID: "p", Members: map[string]skycrypttypes.Member{known: {}, other: {}}}
-	originalClient := api.HTTPClient
-	t.Cleanup(func() { api.HTTPClient = originalClient })
-	api.HTTPClient = &http.Client{Transport: failingTransport{}}
 
 	ctx := api.WithRequestState(t.Context(), &api.RequestState{DeferNames: true})
 	members, err := FormatMembersContext(ctx, profile, &models.MowojangResponse{UUID: known, Name: "Known"})
@@ -68,6 +65,9 @@ func TestFormatMembersDefersNames(t *testing.T) {
 		t.Fatal("a response with a name missing must not be cached")
 	}
 }
+
+// Set once for the whole package: the name lookups run on after a test ends, so swapping the client back is a race.
+func init() { api.HTTPClient = &http.Client{Transport: failingTransport{}} }
 
 type failingTransport struct{}
 
