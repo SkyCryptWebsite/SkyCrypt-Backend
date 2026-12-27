@@ -24,9 +24,10 @@ func packsTestApp[I any](path string, packs func(*I) []string) *fiber.App {
 
 func TestParseEnabledPacksFormats(t *testing.T) {
 	tests := map[string][]string{
-		"['FSR', 'HYPIXEL_PLUS']":              {"FSR", "HYPIXEL_PLUS"},
 		`["FSR", "HYPIXEL_PLUS"]`:              {"FSR", "HYPIXEL_PLUS"},
 		"FSR,HYPIXEL_PLUS":                     {"FSR", "HYPIXEL_PLUS"},
+		`"FSR", 'HYPIXEL_PLUS'`:                {"FSR", "HYPIXEL_PLUS"},
+		`["FSR", "HYPIXEL_PLUS"`:               nil,
 		"%5B%22FSR%22%2C%22HYPIXEL_PLUS%22%5D": {"FSR", "HYPIXEL_PLUS"},
 		"%5B%22HYPIXEL_PACK%22%2C%22FSR%22%5D": {"HYPIXEL_PACK", "FSR"},
 	}
@@ -146,7 +147,7 @@ func TestEnabledPacksCookiePreservesPriorityOrder(t *testing.T) {
 	app := packsTestApp("/", func(in *PacksInput) []string { return in.enabledPacks })
 
 	request := httptest.NewRequest("GET", "/", nil)
-	request.Header.Set("Cookie", "enabledPacks=['FSR','HPLUS','HYPIXEL_PACK']")
+	request.Header.Set("Cookie", "enabledPacks=%5B%22FSR%22%2C%22HPLUS%22%2C%22HYPIXEL_PACK%22%5D")
 	response, err := app.Test(request)
 	if err != nil {
 		t.Fatal(err)
