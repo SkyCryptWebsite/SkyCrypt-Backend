@@ -63,7 +63,7 @@ COPY --from=builder /app/assets  ./assets
 
 # ── Go Runtime Tuning ─────────────────────────────────────────────────────────
 #
-# SKYCRYPT_MEMORY_LIMIT
+# SKYCRYPT_MEMORY_LIMIT_GB=7
 #             Go heap budget, leaving the rest of the 8 GiB for native memory,
 #             stacks and buffers.
 #
@@ -80,7 +80,7 @@ ARG RELEASE_CHANNEL=""
 ENV SOURCE_COMMIT=$SOURCE_COMMIT \
     RELEASE_VERSION=$RELEASE_VERSION \
     RELEASE_CHANNEL=$RELEASE_CHANNEL \
-    SKYCRYPT_MEMORY_LIMIT=7GiB \
+    SKYCRYPT_MEMORY_LIMIT_GB=7 \
     GOGC=400
 
 EXPOSE 8080

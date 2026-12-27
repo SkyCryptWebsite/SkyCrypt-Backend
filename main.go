@@ -149,55 +149,18 @@ func listenPort() string {
 	return "8080"
 }
 
-// configureMemoryLimit gives Go's garbage collector the container's memory budget as its limit.
+// configureMemoryLimit gives Go's garbage collector SKYCRYPT_MEMORY_LIMIT_GB as its limit. The Dockerfile sets it.
 func configureMemoryLimit() {
-	limit := memoryBudget()
-	if limit <= 0 {
+	value := os.Getenv("SKYCRYPT_MEMORY_LIMIT_GB")
+	if value == "" {
 		return
 	}
+	gb, err := strconv.ParseFloat(value, 64)
+	if err != nil || gb <= 0 {
+		fmt.Printf("[SKYCRYPT] invalid SKYCRYPT_MEMORY_LIMIT_GB %q; ignoring it\n", value)
+		return
+	}
+	limit := int64(gb * (1 << 30))
 	debug.SetMemoryLimit(limit)
 	fmt.Printf("[SKYCRYPT] memory limit %d MiB\n", limit>>20)
-}
-
-// memoryBudget is SKYCRYPT_MEMORY_LIMIT (such as "7GiB"), or else 90% of the container's cgroup limit. 0 means no
-// limit is known.
-func memoryBudget() int64 {
-	if value := strings.TrimSpace(os.Getenv("SKYCRYPT_MEMORY_LIMIT")); value != "" {
-		if limit, ok := parseBytes(value); ok {
-			return limit
-		}
-		fmt.Printf("[SKYCRYPT] invalid SKYCRYPT_MEMORY_LIMIT %q; ignoring it\n", value)
-	}
-	for _, path := range []string{"/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"} {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		limit, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
-		// "max", or cgroup v1's near-int64 value, means no limit.
-		if err != nil || limit <= 0 || limit > 1<<50 {
-			return 0
-		}
-		return limit / 10 * 9
-	}
-	return 0
-}
-
-// parseBytes reads a size such as "7GiB", "512MiB" or a plain number of bytes.
-func parseBytes(value string) (int64, bool) {
-	units := []struct {
-		suffix string
-		size   int64
-	}{{"TiB", 1 << 40}, {"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}, {"B", 1}}
-	for _, unit := range units {
-		if number, ok := strings.CutSuffix(value, unit.suffix); ok {
-			n, err := strconv.ParseFloat(strings.TrimSpace(number), 64)
-			if err != nil || n <= 0 {
-				return 0, false
-			}
-			return int64(n * float64(unit.size)), true
-		}
-	}
-	n, err := strconv.ParseInt(value, 10, 64)
-	return n, err == nil && n > 0
 }
