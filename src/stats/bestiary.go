@@ -44,9 +44,7 @@ func getCategoryMobs(userProfile *skycrypttypes.Member, mobs []neu.BestiaryMob) 
 	for _, mobData := range mobs {
 		kills := 0
 		for _, mobName := range mobData.Mobs {
-			if killCount, exists := bestiaryKills[mobName]; exists {
-				kills += killCount
-			}
+			kills += bestiaryKills[mobName]
 		}
 
 		mobBracket := brackets[strconv.Itoa(mobData.Bracket)]
@@ -89,12 +87,7 @@ func getCategoryMobs(userProfile *skycrypttypes.Member, mobs []neu.BestiaryMob) 
 
 func GetBestiary(userProfile *skycrypttypes.Member) *models.BestiaryOutput {
 	output := &models.BestiaryOutput{
-		Categories:        make(map[string]models.BestiaryCategoryOutput),
-		FamiliesCompleted: 0,
-		FamiliesUnlocked:  0,
-		FamilyTiers:       0,
-		MaxFamilyTiers:    0,
-		TotalFamilies:     0,
+		Categories: make(map[string]models.BestiaryCategoryOutput),
 	}
 
 	for categoryId, categoryData := range notenoughupdates.Constants().Bestiary.Islands {
@@ -104,8 +97,6 @@ func GetBestiary(userProfile *skycrypttypes.Member) *models.BestiaryOutput {
 			Mobs:    getCategoryMobs(userProfile, categoryData.Mobs),
 		}
 
-		categoryData.MobsUnlocked = 0
-		categoryData.MobsMaxed = 0
 		tiers, maxTiers := 0, 0
 		for _, mob := range categoryData.Mobs {
 			tiers += mob.Tier
@@ -117,7 +108,6 @@ func GetBestiary(userProfile *skycrypttypes.Member) *models.BestiaryOutput {
 			if mob.Tier >= mob.MaxTier {
 				categoryData.MobsMaxed++
 			}
-
 		}
 
 		output.FamiliesUnlocked += categoryData.MobsUnlocked

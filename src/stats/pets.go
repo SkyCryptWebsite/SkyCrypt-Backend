@@ -416,21 +416,16 @@ func sortProcessedPets(output []models.ProcessedPet) {
 const montezumaSoul = "FRACTURED_MONTEZUMA_SOUL"
 
 // missingPetCatalog is every pet a profile can be missing, already processed. Nothing in it depends on the profile,
-// only on NEU data, prices and whether the profile is bingo, so it is built once per combination of those.
+// only on NEU data and prices, so it is built once per combination of those.
 type missingPetCatalog struct {
 	neu    *models.NEUConstant
 	prices map[string]float64 // held, not just its address, so the map can't be freed and the address reused
-	domain string
 	pets   map[string]models.ProcessedPet
 }
 
-// missingPetCatalogs holds one catalog for normal profiles and one for bingo.
-var missingPetCatalogs [2]atomic.Pointer[missingPetCatalog]
+var missingPets atomic.Pointer[missingPetCatalog]
 
-func missingPetCandidate(petType string, bingo bool, petCtx *petProcessingContext) (skycrypttypes.Pet, bool) {
-	if petType == "BINGO" && !bingo {
-		return skycrypttypes.Pet{}, false
-	}
+func missingPetCandidate(petType string, petCtx *petProcessingContext) (skycrypttypes.Pet, bool) {
 	rarityIndex := petCtx.maxPetIds[petType]
 	if rarityIndex == 0 {
 		return skycrypttypes.Pet{}, false
@@ -447,13 +442,9 @@ func missingPetCandidate(petType string, bingo bool, petCtx *petProcessingContex
 	return pet, true
 }
 
-func missingPetsFor(bingo bool, petCtx *petProcessingContext) map[string]models.ProcessedPet {
+func missingPetsFor(petCtx *petProcessingContext) map[string]models.ProcessedPet {
 	neu := notenoughupdates.Constants()
-	slot := &missingPetCatalogs[0]
-	if bingo {
-		slot = &missingPetCatalogs[1]
-	}
-	if catalog := slot.Load(); catalog != nil && catalog.neu == neu && reflect.ValueOf(catalog.prices).Pointer() == reflect.ValueOf(petCtx.prices).Pointer() && catalog.domain == petCtx.domain {
+	if catalog := missingPets.Load(); catalog != nil && catalog.neu == neu && reflect.ValueOf(catalog.prices).Pointer() == reflect.ValueOf(petCtx.prices).Pointer() {
 		return catalog.pets
 	}
 
@@ -462,7 +453,7 @@ func missingPetsFor(bingo bool, petCtx *petProcessingContext) map[string]models.
 		if petType == montezumaSoul {
 			continue
 		}
-		if pet, ok := missingPetCandidate(petType, bingo, petCtx); ok {
+		if pet, ok := missingPetCandidate(petType, petCtx); ok {
 			candidates = append(candidates, pet)
 		}
 	}
@@ -471,22 +462,17 @@ func missingPetsFor(bingo bool, petCtx *petProcessingContext) map[string]models.
 	for _, pet := range getProfilePets(&skycrypttypes.Member{}, &candidates, petCtx) {
 		pets[pet.Type] = pet
 	}
-	slot.Store(&missingPetCatalog{neu: neu, prices: petCtx.prices, domain: petCtx.domain, pets: pets})
+	missingPets.Store(&missingPetCatalog{neu: neu, prices: petCtx.prices, pets: pets})
 	return pets
 }
 
-func getMissingPets(userProfile *skycrypttypes.Member, pets []models.ProcessedPet, gameMode string, petCtx *petProcessingContext) []models.ProcessedPet {
-	if petCtx == nil {
-		petCtx = newPetProcessingContext()
-	}
-
+func getMissingPets(userProfile *skycrypttypes.Member, pets []models.ProcessedPet, petCtx *petProcessingContext) []models.ProcessedPet {
 	ownedPetTypes := make(map[string]struct{}, len(pets))
 	for _, pet := range pets {
 		ownedPetTypes[pet.Type] = struct{}{}
 	}
 
-	bingo := gameMode == "bingo"
-	catalog := missingPetsFor(bingo, petCtx)
+	catalog := missingPetsFor(petCtx)
 	output := make([]models.ProcessedPet, 0, len(catalog)+1)
 	for petType, pet := range catalog {
 		if _, owned := ownedPetTypes[petType]; !owned {
@@ -495,10 +481,8 @@ func getMissingPets(userProfile *skycrypttypes.Member, pets []models.ProcessedPe
 	}
 
 	if _, owned := ownedPetTypes[montezumaSoul]; !owned {
-		if _, known := notenoughupdates.Constants().PetNums[montezumaSoul]; known {
-			if pet, ok := missingPetCandidate(montezumaSoul, bingo, petCtx); ok {
-				output = append(output, getProfilePets(userProfile, &[]skycrypttypes.Pet{pet}, petCtx)...)
-			}
+		if pet, ok := missingPetCandidate(montezumaSoul, petCtx); ok {
+			output = append(output, getProfilePets(userProfile, &[]skycrypttypes.Pet{pet}, petCtx)...)
 		}
 	}
 
@@ -569,7 +553,7 @@ func GetPetScore(pets []models.ProcessedPet) models.PetScore {
 	return output
 }
 
-func GetPets(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile) *models.OutputPets {
+func GetPets(userProfile *skycrypttypes.Member) *models.OutputPets {
 	if userProfile.Pets == nil {
 		userProfile.Pets = &skycrypttypes.Pets{}
 	}
@@ -607,7 +591,7 @@ func GetPets(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile) 
 		PetScore:           GetPetScore(pets),
 	}
 
-	output.MissingPets = stats.StripPets(getMissingPets(userProfile, pets, profile.GameMode, petCtx))
+	output.MissingPets = stats.StripPets(getMissingPets(userProfile, pets, petCtx))
 
 	return output
 }

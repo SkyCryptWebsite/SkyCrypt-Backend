@@ -2,10 +2,10 @@ package models
 
 type DungeonsOutput struct {
 	Level           Skill                   `json:"level"`
-	Classes         ClassData               `json:"classes,omitempty"`
+	Classes         ClassData               `json:"classes"`
 	Catacombs       []FormattedDungeonFloor `json:"catacombs,omitempty"`
 	MasterCatacombs []FormattedDungeonFloor `json:"master_catacombs,omitempty"`
-	Stats           DungeonStatsOutput      `json:"stats,omitempty"`
+	Stats           DungeonStatsOutput      `json:"stats"`
 }
 
 type ClassData struct {
@@ -51,7 +51,7 @@ type DungeonFloorStats struct {
 	FastestTimeS         float64          `json:"fastest_time_s,omitempty"`
 	FastestTimeSPlus     float64          `json:"fastest_time_s_plus,omitempty"`
 	MostHealing          float64          `json:"most_healing,omitempty"`
-	MostDamage           MostDamageOutput `json:"most_damage,omitempty"`
+	MostDamage           MostDamageOutput `json:"most_damage"`
 }
 
 type MostDamageOutput struct {

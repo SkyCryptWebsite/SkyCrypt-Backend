@@ -311,10 +311,6 @@ func GetManyContext(ctx context.Context, keys []string) (map[string]string, erro
 
 	hits, misses := 0, 0
 	for i, value := range values {
-		if value == nil {
-			misses++
-			continue
-		}
 		str, ok := value.(string)
 		if !ok || str == "" {
 			misses++

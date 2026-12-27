@@ -27,13 +27,13 @@ type RawNEUItem struct {
 }
 
 type NEUConstant struct {
-	PetNums            neu.PetNums           `json:"petnums,omitempty"`
-	Pets               neu.Pets              `json:"pets,omitempty"`
-	Bestiary           neu.BestiaryConstants `json:"bestiary,omitempty"`
-	Garden             neu.NEUGarden         `json:"garden,omitempty"`
-	HeartOfTheMountain neu.HOTMConstants     `json:"hotm,omitempty"`
-	HeartOfTheForest   neu.HOTFConstants     `json:"hotf,omitempty"`
-	AttributeShards    neu.FormattedShards   `json:"attribute_shards,omitempty"`
-	Sacks              neu.FormattedSack     `json:"sacks,omitempty"`
-	MaxEnchants        []string              `json:"max_enchants,omitempty"`
+	PetNums            neu.PetNums
+	Pets               neu.Pets
+	Bestiary           neu.BestiaryConstants
+	Garden             neu.NEUGarden
+	HeartOfTheMountain neu.HOTMConstants
+	HeartOfTheForest   neu.HOTFConstants
+	AttributeShards    neu.FormattedShards
+	Sacks              neu.FormattedSack
+	MaxEnchants        []string
 }

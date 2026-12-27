@@ -34,44 +34,25 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 	}
 
 	if len(armor) == 1 {
-		var armorPiece *models.ProcessedItem
-		for i := range armor {
-			if armor[i].Rarity != "" {
-				armorPiece = &armor[i]
-				break
-			}
-		}
-
 		reversedArmor := make([]models.ProcessedItem, len(armor))
 		copy(reversedArmor, armor)
 		slices.Reverse(reversedArmor)
 
-		result := models.ArmorResult{
-			Armor: StripItems(&reversedArmor),
-			Stats: GetStatsFromItems(armor),
+		return models.ArmorResult{
+			Armor:     StripItems(&reversedArmor),
+			Stats:     GetStatsFromItems(armor),
+			SetName:   &armor[0].DisplayName,
+			SetRarity: &armor[0].Rarity,
 		}
-
-		if armorPiece != nil {
-			result.SetName = &armorPiece.DisplayName
-			result.SetRarity = &armorPiece.Rarity
-		}
-
-		return result
 	}
 
-	allHaveID := !utility.Every(armor, isInvalidItem)
-	if allHaveID && len(armor) == 4 {
+	if len(armor) == 4 {
 		var outputName string
 		var reforgeName string
 
 		var armorNames = make([]string, len(armor))
 		for i := range armor {
-			name := ""
-			if armor[i].DisplayName != "" {
-				name = armor[i].DisplayName
-			}
-
-			name = utility.GetRawLore(name)
+			name := utility.GetRawLore(armor[i].DisplayName)
 			// Removing stars, dye etc..
 			name = utility.RemoveNonAscii(name)
 
@@ -100,8 +81,7 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 		}
 
 		sameModifierCount := 0
-		if len(armor) > 0 && getModifier(armor[0]) != "" {
-			firstModifier := getModifier(armor[0])
+		if firstModifier := getModifier(armor[0]); firstModifier != "" {
 			for _, a := range armor {
 				if getModifier(a) == firstModifier {
 					sameModifierCount++
@@ -113,25 +93,20 @@ func GetArmor(armor []models.ProcessedItem) models.ArmorResult {
 				name = utility.GetRawLore(name)
 				name = utility.RemoveNonAscii(name)
 				name = strings.TrimSpace(name)
-				parts := strings.Split(name, " ")
-				if len(parts) > 0 {
-					reforgeName = parts[0]
-				}
+				reforgeName = strings.Split(name, " ")[0]
 			}
 		}
 
 		sameNameCount := 0
-		if len(armor) > 0 {
-			firstName := armorNames[0]
-			for _, a := range armorNames {
-				if a == firstName {
-					sameNameCount++
-				}
+		firstName := armorNames[0]
+		for _, a := range armorNames {
+			if a == firstName {
+				sameNameCount++
 			}
+		}
 
-			if sameNameCount == 4 {
-				outputName = firstName
-			}
+		if sameNameCount == 4 {
+			outputName = firstName
 		}
 
 		for _, set := range constants.SPECIAL_SETS {

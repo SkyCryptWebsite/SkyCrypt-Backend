@@ -2,9 +2,7 @@ package stats
 
 import (
 	"cmp"
-	"context"
 	"fmt"
-	"skycrypt/src/api"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/utility"
@@ -21,12 +19,8 @@ func getBossCollections(userProfile *skycrypttypes.Member) models.CollectionCate
 	var floorItems []models.BossCollectionsFloorData
 
 	for floor, amount := range dungeons.Total {
-		if floor == "total" {
-			continue
-		}
-
-		index, _ := utility.ParseInt(floor)
-		boss := constants.BOSS_COLLECTIONS[index-1]
+		floorId, _ := utility.ParseInt(floor)
+		boss := constants.BOSS_COLLECTIONS[floorId-1]
 		tier := 0
 		for _, t := range boss.Collections {
 			if t <= amount {
@@ -54,12 +48,10 @@ func getBossCollections(userProfile *skycrypttypes.Member) models.CollectionCate
 			},
 		}
 
-		floorId, _ := utility.ParseInt(floor)
 		floorItems = append(floorItems, models.BossCollectionsFloorData{
 			FloorId: floorId,
 			Item:    item,
 		})
-
 	}
 
 	kuudraTier := 0
@@ -116,20 +108,7 @@ func getBossCollections(userProfile *skycrypttypes.Member) models.CollectionCate
 	}
 }
 
-func GetCollections(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile) *models.CollectionsOutput {
-	return GetCollectionsContext(context.Background(), userProfile, profile)
-}
-
-func GetCollectionsContext(ctx context.Context, userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile) *models.CollectionsOutput {
-	memberIDs := make([]string, 0, len(profile.Members))
-	for memberId := range profile.Members {
-		memberIDs = append(memberIDs, memberId)
-	}
-	usernames := api.GetUsernamesContext(ctx, memberIDs)
-	return getCollectionsWithUsernames(userProfile, profile, usernames)
-}
-
-func getCollectionsWithUsernames(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile, usernames map[string]string) *models.CollectionsOutput {
+func GetCollections(userProfile *skycrypttypes.Member, profile *skycrypttypes.Profile, usernames map[string]string) *models.CollectionsOutput {
 	output := &models.CollectionsOutput{
 		Categories: map[string]models.CollectionCategory{},
 	}

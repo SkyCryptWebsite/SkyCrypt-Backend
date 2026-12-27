@@ -7,13 +7,6 @@ import (
 )
 
 func GetEquipment(equipment []models.ProcessedItem) models.EquipmentResult {
-	if utility.Every(equipment, isInvalidItem) {
-		return models.EquipmentResult{
-			Equipment: []models.StrippedItem{},
-			Stats:     map[string]float64{},
-		}
-	}
-
 	validItems := utility.Filter(equipment, func(item models.ProcessedItem) bool {
 		return !isInvalidItem(item)
 	})

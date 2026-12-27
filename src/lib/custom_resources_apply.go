@@ -772,8 +772,7 @@ func ApplyTextureInput(input ItemTextureInput, textureCtx TextureApplyContext) A
 		}
 		if armorColor == "" && input.SkyBlockID != "" {
 			if item, ok := constants.GetItem(input.SkyBlockID); ok && item.Color != "" {
-				defaultHexColor := item.Color
-				armorColor = defaultHexColor
+				armorColor = item.Color
 			}
 		}
 		if armorColor == "" {

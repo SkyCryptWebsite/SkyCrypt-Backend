@@ -32,7 +32,7 @@ type OutputPets struct {
 	AmountSkins        int           `json:"amountSkins"`
 	TotalPetExperience int           `json:"totalPetExp"`
 	TotalCandyUsed     int           `json:"totalCandyUsed"`
-	PetScore           PetScore      `json:"petScore,omitempty"`
+	PetScore           PetScore      `json:"petScore"`
 }
 
 type PetScore struct {

@@ -354,10 +354,6 @@ func computeSkinHash(base64String string) string {
 		}
 	}
 
-	if data == nil {
-		return ""
-	}
-
 	var jsonData struct {
 		Textures struct {
 			SKIN struct {
@@ -371,16 +367,7 @@ func computeSkinHash(base64String string) string {
 	}
 
 	url := jsonData.Textures.SKIN.URL
-	if url == "" {
-		return ""
-	}
-
-	parts := strings.Split(url, "/")
-	if len(parts) == 0 {
-		return ""
-	}
-
-	return parts[len(parts)-1]
+	return url[strings.LastIndex(url, "/")+1:]
 }
 
 func Round(value float64, precision int) float64 {

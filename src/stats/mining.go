@@ -72,16 +72,13 @@ func getCommissions(userProfile *skycrypttypes.Member, player *skycrypttypes.Pla
 	for _, tutorial := range userProfile.Objectives.Tutorial {
 		if strings.HasPrefix(tutorial, "commission_milestone_reward_mining_xp_tier_") {
 			tier := strings.Split(tutorial, "_")
-			if len(tier) > 0 {
-				lastElement := tier[len(tier)-1]
-				parsedTier, err := utility.ParseInt(lastElement)
-				if err == nil {
-					if parsedTier > milestone {
-						milestone = parsedTier
-					}
+			lastElement := tier[len(tier)-1]
+			parsedTier, err := utility.ParseInt(lastElement)
+			if err == nil {
+				if parsedTier > milestone {
+					milestone = parsedTier
 				}
 			}
-
 		}
 	}
 
@@ -184,8 +181,6 @@ func getForge(userProfile *skycrypttypes.Member) []models.ForgeOutput {
 		} else {
 			quickForge = 300.0 / 10.0
 		}
-	} else {
-		quickForge = 0
 	}
 
 	for _, item := range userProfile.Forge.ForgeProcesses.Forge {

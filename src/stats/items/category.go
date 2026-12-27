@@ -59,10 +59,8 @@ func GetCategory(allItems []models.ProcessedItem, category string) []models.Proc
 	var output []models.ProcessedItem
 
 	for _, item := range allItems {
-		if item.Categories != nil {
-			if slices.Contains(item.Categories, category) {
-				output = append(output, item)
-			}
+		if slices.Contains(item.Categories, category) {
+			output = append(output, item)
 		}
 	}
 

@@ -15,9 +15,7 @@ func StripItems(items *[]models.ProcessedItem, stripOpts ...models.StripOptions)
 		output[i] = *StripItem(&item, opts)
 		if len(item.ContainsItems) > 0 {
 			output[i].DisplayInline = true
-			output[i].ContainsItems = StripItems(&item.ContainsItems, models.StripOptions{
-				Search: opts.Search,
-			})
+			output[i].ContainsItems = StripItems(&item.ContainsItems, opts)
 		}
 	}
 
@@ -42,22 +40,16 @@ func StripItem(item *models.ProcessedItem, stripOpts ...models.StripOptions) *mo
 		Texture:        item.Texture,
 		TexturePack:    item.TexturePack,
 		Shiny:          item.Shiny,
+		IsInactive:     item.IsInactive,
+		Wiki:           item.Wiki,
 	}
 
 	if opts.Search {
 		output.Source = item.Source
 	}
 
-	if item.IsInactive != nil {
-		output.IsInactive = item.IsInactive
-	}
-
 	if item.Count != nil && *item.Count > 1 {
 		output.Count = item.Count
-	}
-
-	if item.Wiki != nil {
-		output.Wiki = item.Wiki
 	}
 
 	return output

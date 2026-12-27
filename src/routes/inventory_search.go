@@ -64,10 +64,6 @@ func searchInventory(ctx context.Context, uuid string, profileId string, searchP
 	output := []models.StrippedItem{}
 search:
 	for _, inventory := range inventories {
-		if inventory.Items == nil {
-			continue
-		}
-
 		for _, item := range inventory.Items {
 			if item.DisplayName == "" || !itemMatchesSearch(item.DisplayName, item.Lore, searchParam) {
 				continue

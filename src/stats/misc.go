@@ -175,7 +175,7 @@ func getProfileUpgrades(profile *skycrypttypes.Profile) models.MiscProfileUpgrad
 		output[upgrade] = 0
 	}
 
-	if profile.CommunityUpgrades != nil && profile.CommunityUpgrades.UpgradeStates != nil {
+	if profile.CommunityUpgrades != nil {
 		for _, u := range profile.CommunityUpgrades.UpgradeStates {
 			if u.Tier > output[u.Upgrade] {
 				output[u.Upgrade] = u.Tier

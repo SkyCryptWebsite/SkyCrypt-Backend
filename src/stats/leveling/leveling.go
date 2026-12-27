@@ -14,7 +14,6 @@ import (
 )
 
 var skillTables = map[string]map[int]int{
-	"default":        constants.DEFAULT_LEVELLING_XP,
 	"runecrafting":   constants.RUNECRAFTING_XP,
 	"social":         constants.SOCIAL_XP,
 	"dungeoneering":  constants.DUNGEONEERING_XP,
@@ -24,9 +23,9 @@ var skillTables = map[string]map[int]int{
 }
 
 type ExtraSkillData struct {
-	Type    string `json:"type,omitempty"`
-	Texture string `json:"texture,omitempty"`
-	Cap     *int   `json:"cap,omitempty"`
+	Type    string
+	Texture string
+	Cap     *int
 }
 
 func getXpTable(skillType string) map[int]int {
@@ -46,13 +45,6 @@ func getXpTable(skillType string) map[int]int {
 }
 
 func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
-	if extra == nil {
-		extra = &ExtraSkillData{Type: "default"}
-	}
-	if extra.Type == "" {
-		extra.Type = "default"
-	}
-
 	xpTable := getXpTable(extra.Type)
 	if xp < 0 {
 		xp = 0
@@ -122,7 +114,7 @@ func GetLevelByXp(xp int, extra *ExtraSkillData) models.Skill {
 	xpForNext := math.MaxInt32
 	if level < maxLevel {
 		if nextXp, exists := xpTable[level+1]; exists {
-			xpForNext = int(nextXp)
+			xpForNext = nextXp
 		} else {
 			xpForNext = utility.GetLastValue(xpTable)
 		}

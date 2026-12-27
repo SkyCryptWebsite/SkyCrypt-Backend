@@ -309,8 +309,7 @@ func resolveVanillaModelTexture(id string, index *vanillaAssetIndex) AppliedItem
 		}
 	}
 
-	texture := vanillaBlockTextureURL(id)
-	return texture
+	return vanillaBlockTextureURL(id)
 }
 
 func vanillaSpecialHeadTextureURL(id string) AppliedItemTexture {

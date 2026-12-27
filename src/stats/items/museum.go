@@ -166,13 +166,8 @@ func markChildrenAsDonated(children string, output *map[string]models.ProcessedM
 }
 
 func getCategoryItems(category string, output map[string]models.ProcessedMuseumItem) []string {
-	categoryList := constants.Museum().Categories[category]
-	if categoryList == nil {
-		return []string{}
-	}
-
 	var result []string
-	for _, item := range categoryList {
+	for _, item := range constants.Museum().Categories[category] {
 		if _, exists := output[item]; exists {
 			result = append(result, item)
 		}
@@ -351,7 +346,7 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 			pages++
 		}
 
-		itemSlot.ProcessedItem.ContainsItems = make([]models.ProcessedItem, pages*54)
+		itemSlot.ContainsItems = make([]models.ProcessedItem, pages*54)
 
 		for page := range pages {
 			for index, slot := range constants.MUSEUM_INVENTORY_ITEM_SLOTS {
@@ -361,7 +356,7 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 						continue
 					}
 
-					itemSlot.ProcessedItem.ContainsItems[slot+page*54] = museumItems.SpecialItems[slotIndex].Items[0]
+					itemSlot.ContainsItems[slot+page*54] = museumItems.SpecialItems[slotIndex].Items[0]
 					continue
 				}
 
@@ -397,7 +392,7 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					}
 
 					itemData.DisplayName = utility.TitleCase(itemName)
-					itemSlot.ProcessedItem.ContainsItems[slot+page*54] = itemData
+					itemSlot.ContainsItems[slot+page*54] = itemData
 					continue
 				}
 
@@ -411,7 +406,7 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					}
 
 					itemData.DisplayName = utility.TitleCase(itemName)
-					itemSlot.ProcessedItem.ContainsItems[slot+page*54] = itemData
+					itemSlot.ContainsItems[slot+page*54] = itemData
 					continue
 				}
 
@@ -420,7 +415,7 @@ func GetMuseum(museum *skycrypttypes.Museum, enabledPacks ...[]string) []models.
 					itemData.ContainsItems = museumItem.Items
 				}
 
-				itemSlot.ProcessedItem.ContainsItems[slot+page*54] = itemData
+				itemSlot.ContainsItems[slot+page*54] = itemData
 
 			}
 		}

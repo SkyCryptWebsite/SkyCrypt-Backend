@@ -146,9 +146,7 @@ func buildInventory(ctx context.Context, uuid string, profileId string, enabledP
 			parsedSacks := statsItems.ProcessItemsWithNEUCacheAndStats(itemSlice, "sacks", neuItemCache, itemProcessingStats, enabledPacks)
 			processedSacks := statsItems.ProcessSacks(parsedSacks, sackItems)
 			stripStart := time.Now()
-			strippedItems := statsItems.StripItems(&processedSacks, models.StripOptions{
-				Nested: true,
-			})
+			strippedItems := statsItems.StripItems(&processedSacks)
 			itemProcessingStats.RecordStripDuration(time.Since(stripStart))
 
 			if err := addTab(models.Inventory{

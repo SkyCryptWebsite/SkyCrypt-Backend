@@ -117,26 +117,20 @@ func ParseItemGems(gems map[string]any, rarity string) []gemstone {
 
 	for _, key := range keys {
 		value := gems[key]
-		slotTypeParts := strings.Split(key, "_")
-		if len(slotTypeParts) == 0 {
-			continue
-		}
-		slotType := slotTypeParts[0]
+		keyParts := strings.Split(key, "_")
+		slotType := keyParts[0]
 
 		if slices.Contains(slots.ignore, key) || (slices.Contains(slots.special, slotType) && strings.HasSuffix(key, "_gem")) {
 			continue
 		}
 
-		keyParts := strings.Split(key, "_")
 		if len(keyParts) < 2 {
 			continue
 		}
 
 		slotNumber := 0
-		if len(keyParts) >= 2 {
-			if num, err := utility.ParseInt(keyParts[1]); err == nil {
-				slotNumber = num
-			}
+		if num, err := utility.ParseInt(keyParts[1]); err == nil {
+			slotNumber = num
 		}
 
 		if slices.Contains(slots.special, slotType) {
@@ -211,41 +205,39 @@ func generateGemLore(gemType, tier, rarity string) string {
 	}
 
 	color := "§" + gemstoneData.Color
-	if rarity != "" {
-		gemstoneStats, statsExist := gemstoneData.Stats[strings.ToUpper(tier)]
-		if statsExist {
-			for stat, values := range gemstoneStats {
-				rarityIndex := utility.RarityNameToInt(strings.ToUpper(rarity))
-				var statValue any
+	gemstoneStats, statsExist := gemstoneData.Stats[strings.ToUpper(tier)]
+	if statsExist {
+		for stat, values := range gemstoneStats {
+			rarityIndex := utility.RarityNameToInt(strings.ToUpper(rarity))
+			var statValue any
 
-				if rarityIndex < len(values) {
-					statValue = values[rarityIndex]
+			if rarityIndex < len(values) {
+				statValue = values[rarityIndex]
+			}
+
+			// Hypixel has no divine value for every gemstone stat; those use mythic.
+			if strings.ToUpper(rarity) == "DIVINE" && statValue == nil {
+				mythicIndex := utility.RarityNameToInt("MYTHIC")
+				if mythicIndex < len(values) {
+					statValue = values[mythicIndex]
 				}
+			}
 
-				// Hypixel has no divine value for every gemstone stat; those use mythic.
-				if strings.ToUpper(rarity) == "DIVINE" && statValue == nil {
-					mythicIndex := utility.RarityNameToInt("MYTHIC")
-					if mythicIndex < len(values) {
-						statValue = values[mythicIndex]
+			if statValue != nil {
+				statsData, statExists := constants.GetStatData(stat)
+				if statExists {
+					colorChar := ""
+					if len(statsData.Color) > 0 {
+						colorChar = string(statsData.Color[len(statsData.Color)-1])
 					}
-				}
 
-				if statValue != nil {
-					statsData, statExists := constants.GetStatData(stat)
-					if statExists {
-						colorChar := ""
-						if len(statsData.Color) > 0 {
-							colorChar = string(statsData.Color[len(statsData.Color)-1])
-						}
-
-						statStr := fmt.Sprintf("§%s+%v %s", colorChar, statValue, statsData.Symbol)
-						stats = append(stats, statStr)
-					} else {
-						stats = append(stats, "§c§oMISSING VALUE§r")
-					}
+					statStr := fmt.Sprintf("§%s+%v %s", colorChar, statValue, statsData.Symbol)
+					stats = append(stats, statStr)
 				} else {
 					stats = append(stats, "§c§oMISSING VALUE§r")
 				}
+			} else {
+				stats = append(stats, "§c§oMISSING VALUE§r")
 			}
 		}
 	}

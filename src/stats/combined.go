@@ -1,7 +1,6 @@
 package stats
 
 import (
-	"context"
 	"fmt"
 	"runtime"
 	"slices"
@@ -19,21 +18,6 @@ import (
 
 func GetCombined(
 	mowojang *models.MowojangResponse,
-	profiles *models.HypixelProfilesResponse,
-	profile *skycrypttypes.Profile,
-	player *skycrypttypes.Player,
-	userProfile *skycrypttypes.Member,
-	museum *skycrypttypes.Museum,
-	members []*models.MemberStats,
-	enabledPacks []string,
-) (*models.CombinedOutput, error) {
-	return GetCombinedContext(context.Background(), mowojang, profiles, profile, player, userProfile, museum, members, enabledPacks)
-}
-
-func GetCombinedContext(
-	ctx context.Context,
-	mowojang *models.MowojangResponse,
-	profiles *models.HypixelProfilesResponse,
 	profile *skycrypttypes.Profile,
 	player *skycrypttypes.Player,
 	userProfile *skycrypttypes.Member,
@@ -186,7 +170,7 @@ func GetCombinedContext(
 
 	gear := GetGear(processedItems, allItems)
 	accessories := GetAccessories(userProfile, processedItems)
-	pets := GetPets(userProfile, profile)
+	pets := GetPets(userProfile)
 	loadouts := GetLoadouts(
 		member.Loadout,
 		armorSets,
@@ -206,7 +190,7 @@ func GetCombinedContext(
 	slayer := GetSlayers(userProfile)
 	minions := GetMinions(profile)
 	bestiary := GetBestiary(userProfile)
-	collections := getCollectionsWithUsernames(userProfile, profile, memberUsernameMap(members))
+	collections := GetCollections(userProfile, profile, memberUsernameMap(members))
 	crimsonIsle := GetCrimsonIsle(userProfile)
 	rift := GetRift(userProfile, processedItems)
 	misc := GetMisc(userProfile, profile, player)
@@ -239,9 +223,6 @@ func GetCombinedContext(
 func memberUsernameMap(members []*models.MemberStats) map[string]string {
 	usernames := make(map[string]string, len(members))
 	for _, member := range members {
-		if member == nil || member.UUID == "" {
-			continue
-		}
 		usernames[member.UUID] = member.Name
 	}
 	return usernames
