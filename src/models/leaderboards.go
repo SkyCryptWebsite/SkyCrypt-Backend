@@ -79,3 +79,14 @@ type LeaderboardPlayerRanks struct {
 	Size     int64                     `json:"size" example:"1000" doc:"How many entries each leaderboard keeps."`
 	Profiles []LeaderboardProfileRanks `json:"profiles"`
 }
+
+type LeaderboardHiddenPlayer struct {
+	UUID     string    `json:"uuid"`
+	Username string    `json:"username"`
+	Reason   string    `json:"reason"`
+	HiddenAt time.Time `json:"hidden_at"`
+}
+
+type LeaderboardHiddenList struct {
+	Hidden []LeaderboardHiddenPlayer `json:"hidden"`
+}
