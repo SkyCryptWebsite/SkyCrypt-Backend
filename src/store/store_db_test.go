@@ -33,7 +33,8 @@ func testDatabase(t *testing.T) context.Context {
 	if _, err := pool.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public`); err != nil {
 		t.Fatal(err)
 	}
-	kindEncoders.Clear()
+	// The new schema hands out stat ids again: ids an earlier test cached would name the wrong values.
+	resetCaches()
 	if err := migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
