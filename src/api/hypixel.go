@@ -530,6 +530,13 @@ func getHypixelBody(ctx context.Context, endpoint string, query url.Values) ([]b
 			if resp.StatusCode == http.StatusTooManyRequests {
 				return nil, hypixelRateLimited(startHypixelCooldown(ctx, resp.Header))
 			}
+			if resp.StatusCode == http.StatusForbidden {
+				utility.ReportEventEvery(time.Hour, utility.Event{
+					Level: utility.EventError, Icon: utility.IconOutage, Title: "Hypixel refused the API key",
+					Text:  "Profiles can't be refreshed until `HYPIXEL_API_KEY` works. Stored data is shown meanwhile.",
+					Links: []utility.EventLink{{Label: "Hypixel developer portal", URL: "https://developer.hypixel.net"}},
+				})
+			}
 			if resp.StatusCode != http.StatusOK {
 				return nil, fmt.Errorf("%w: Hypixel returned status code %d", ErrUpstream, resp.StatusCode)
 			}

@@ -136,7 +136,7 @@ func TestSizeMilestonesArePostedOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(posts) != 2 || !strings.Contains(posts[0], "1 player snapshots") {
+	if len(posts) != 2 || !strings.Contains(posts[0], "holds **1** player snapshots") {
 		t.Errorf("got %d messages, want one per milestone: %v", len(posts), posts)
 	}
 }

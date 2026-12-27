@@ -19,6 +19,7 @@ import (
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
 	"skycrypt/src/security"
+	"skycrypt/src/utility"
 	"skycrypt/src/wrapped"
 )
 
@@ -168,7 +169,7 @@ func wrappedPart(key string) (wrapped.Part, string) {
 		}
 	case "pests":
 		if rest != "total" {
-			// Hypixel counts some kills under a second name, such as pest_rat_1.
+			// Older records hold some kills under a second name, such as pests:rat_1.
 			return wrapped.PartProgress, strings.TrimSuffix(key, "_1")
 		}
 	case "collection":
@@ -409,10 +410,17 @@ func copyIntoWrapped(ctx context.Context) error {
 	if err := wrapped.SetState(ctx, state, wrappedCopyDone); err != nil {
 		return err
 	}
-	message := fmt.Sprintf("Copied the players of %d stored profiles into Wrapped in %v. %d profiles failed.",
-		profiles, time.Since(start).Round(time.Second), failed)
-	fmt.Printf("[WRAPPED] %s\n", message)
-	wrapped.Notify(message)
+	took := time.Since(start).Round(time.Second)
+	fmt.Printf("[WRAPPED] copied the players of %d stored profiles in %v; %d failed\n", profiles, took, failed)
+	event := utility.Event{
+		Level: utility.EventGood, Icon: utility.IconWrapped, Title: "Wrapped has every stored player",
+		Text: fmt.Sprintf("Copied **%s** profiles in **%v**.", utility.AddCommas(profiles), took),
+	}
+	if failed > 0 {
+		event.Level, event.Icon = utility.EventWarning, utility.IconWarning
+		event.Text += fmt.Sprintf(" **%s** failed.", utility.AddCommas(failed))
+	}
+	utility.ReportEvent(event)
 	return nil
 }
 

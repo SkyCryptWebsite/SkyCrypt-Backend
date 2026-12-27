@@ -158,7 +158,7 @@ DISABLE_SERVER_API_AUTH="true"
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `HYPIXEL_API_KEY` | Your Hypixel API key. Obtain from [Hypixel Developer Portal](https://developer.hypixel.net/) | - | Yes |
-| `DISCORD_WEBHOOK` | Discord webhook URL for error notifications and startup messages | - | No |
+| `DISCORD_WEBHOOK` | Discord webhook URL for crashes and events: startup, database outages, leaderboard changes, Wrapped | - | No |
 | `DEV` | Enable development mode. When `true`, processed route responses bypass RAM and Redis caching while raw upstream API data caches remain enabled | `false` | No |
 | `ENABLE_ARMOR_HEX` | Enable hexadecimal armor color support | `false` | No |
 | `VERBOSE_LOGGING` | Enable extra debug logging from utility helpers | `false` | No |

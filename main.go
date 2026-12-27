@@ -115,10 +115,7 @@ func newRecoverMiddleware() fiber.Handler {
 			)
 
 			// Reported in the background so the 500 doesn't wait on Discord.
-			go func() {
-				utility.SendWebhook(redactedURL, panicDetail, []byte(redactedStack))
-			}()
-
+			utility.ReportCrash(c.Method(), redactedURL, panicDetail, []byte(redactedStack))
 		},
 		// The panic detail goes to logs and the webhook only, never to clients. Returning nil keeps the default
 		// error handler from replacing this body with the panic message.

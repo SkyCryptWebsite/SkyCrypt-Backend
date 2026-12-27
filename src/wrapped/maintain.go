@@ -3,9 +3,7 @@ package wrapped
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
-	"sync"
 	"time"
 
 	"skycrypt/src/security"
@@ -17,7 +15,6 @@ import (
 const (
 	maintainEvery   = 10 * time.Minute
 	maintainTimeout = 5 * time.Minute
-	alertEvery      = 24 * time.Hour
 
 	// A Discord message goes out each time the database has grown by this much, as a reminder to copy it somewhere.
 	sizeMilestone = 1_000_000_000
@@ -37,7 +34,7 @@ func maintain(databaseURL string) {
 		if err != nil {
 			reason := security.RedactError(err)
 			fmt.Printf("[WRAPPED] %v\n", reason)
-			alertOnce("maintain", fmt.Sprintf("Wrapped has a problem: %v", reason))
+			reportProblem("Wrapped has a problem", "", reason.Error())
 		}
 		time.Sleep(maintainEvery)
 	}
@@ -64,9 +61,8 @@ func heal(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	}
 	active.Store(fresh)
 	go pool.Close()
-	message := "The Wrapped data was gone, so its tables were created again, empty. Restore your last copy."
-	fmt.Printf("[WRAPPED] %s\n", message)
-	alertOnce("wiped", message)
+	fmt.Println("[WRAPPED] the data was gone, so the tables were created again, empty")
+	reportProblem("The Wrapped data was gone", "Its tables were created again, empty. **Restore your last copy.**", "")
 	return fresh, nil
 }
 
@@ -87,56 +83,34 @@ func reportSize(ctx context.Context, pool *pgxpool.Pool, milestone int64) error 
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	text, err := Status(ctx, pool)
+	text, err := status(ctx, pool)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("[WRAPPED] the database passed %d GB\n", reached)
-	Notify(fmt.Sprintf("Wrapped passed **%d GB**. Time to copy it somewhere safe.\n%s", reached, text))
+	if err := utility.SendEvent(utility.Event{
+		Icon: utility.IconWrapped, Title: fmt.Sprintf("Wrapped passed %d GB", reached), Text: text + " Time to copy it somewhere safe.",
+	}); err != nil {
+		fmt.Printf("[WRAPPED] could not post the size: %v\n", err)
+	}
 	return nil
 }
 
-// Status says how much is stored.
-func Status(ctx context.Context, pool *pgxpool.Pool) (string, error) {
-	var rows, size int64
+// status says how much is stored.
+func status(ctx context.Context, pool *pgxpool.Pool) (string, error) {
+	var rows int64
 	var newest *time.Time
-	err := pool.QueryRow(ctx, `SELECT count(*), max(day) FILTER (WHERE day <= current_date), pg_database_size(current_database())
-		FROM snapshots`).Scan(&rows, &newest, &size)
-	if err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*), max(day) FILTER (WHERE day <= current_date) FROM snapshots`).Scan(&rows, &newest); err != nil {
 		return "", err
 	}
-	text := fmt.Sprintf("**Saved:** %s player snapshots\n**Size:** %.2f GB", thousands(rows), float64(size)/1e9)
+	text := fmt.Sprintf("It holds **%s** player snapshots", utility.AddCommas(int(rows)))
 	if newest != nil {
-		text += "\n**Newest snapshot:** " + newest.Format("Monday, 2 January 2006")
+		text += ", the newest from **" + newest.Format("2 January 2006") + "**"
 	}
-	return text, nil
+	return text + ".", nil
 }
 
-// Notify posts a message about the Wrapped data to Discord, if a webhook is set.
-func Notify(text string) {
-	if os.Getenv("DISCORD_WEBHOOK") == "" {
-		return
-	}
-	if err := utility.SendWebhookMessage("Wrapped data", text); err != nil {
-		fmt.Printf("[WRAPPED] could not send a message: %v\n", security.RedactError(err))
-	}
-}
-
-var alerts sync.Map // name -> time.Time
-
-// alertOnce notifies at most once a day per name. It is kept in memory, since the database may be what is broken.
-func alertOnce(name, text string) {
-	if last, ok := alerts.Load(name); ok && time.Since(last.(time.Time)) < alertEvery {
-		return
-	}
-	alerts.Store(name, time.Now())
-	Notify("⚠️ " + text)
-}
-
-func thousands(n int64) string {
-	text := fmt.Sprint(n)
-	for i := len(text) - 3; i > 0; i -= 3 {
-		text = text[:i] + "," + text[i:]
-	}
-	return text
+// reportProblem posts at most once a day per title.
+func reportProblem(title, text, code string) {
+	utility.ReportEventEvery(24*time.Hour, utility.Event{Level: utility.EventError, Icon: utility.IconOutage, Title: title, Text: text, Code: code})
 }

@@ -93,7 +93,20 @@ func SetupApplication() error {
 	fmt.Printf("[SKYCRYPT] SkyCrypt initialized successfully in %s\n", time.Since(timeNow))
 
 	if os.Getenv("DEV") != "true" {
-		go utility.SendWebhook("BACKEND", "SkyCrypt Backend has started successfully!", fmt.Appendf(nil, "Startup Time: %s", time.Since(timeNow).String()))
+		event := utility.Event{
+			Level: utility.EventGood, Icon: utility.IconOnline, Title: "SkyCrypt is online",
+			Text:  fmt.Sprintf("Started in **%s**.", time.Since(timeNow).Round(100*time.Millisecond)),
+			Links: []utility.EventLink{{Label: "Open SkyCrypt", URL: utility.SiteURL}},
+		}
+		if on, reason := store.Status(); !on {
+			event.Level, event.Icon = utility.EventWarning, utility.IconWarning
+			event.Text += " Leaderboards and stored data are **off**."
+			event.Code = reason
+		}
+		if commit := os.Getenv("SOURCE_COMMIT"); len(commit) == 40 {
+			event.Links = append(event.Links, utility.EventLink{Label: "View commit", URL: "https://github.com/SkyCryptWebsite/SkyCrypt-Backend/commit/" + commit})
+		}
+		utility.ReportEvent(event)
 	}
 
 	return nil
