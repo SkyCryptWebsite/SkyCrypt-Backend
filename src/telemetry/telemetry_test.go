@@ -153,6 +153,7 @@ func TestExport(t *testing.T) {
 			return err
 		}
 		_ = res.Body.Close()
+		StartSpan(ctx, "timed step")()
 
 		_ = RedisHook().ProcessHook(func(context.Context, redis.Cmder) error { return redis.Nil })(ctx, redis.NewStringCmd(ctx, "get", "playercache:private-name"))
 		queryCtx := PostgresTracer{}.TraceQueryStart(ctx, nil, pgx.TraceQueryStartData{SQL: "SELECT body\n\tFROM blobs WHERE id = $1", Args: []any{"private-argument"}})
@@ -181,7 +182,7 @@ func TestExport(t *testing.T) {
 			"debug_record", "request_completed", string(traceID), "[STORE] could not store a thing from [IP]", "half a line, then the rest",
 			"from the log package", "bad [REDACTED]", "apikey:verify:[REDACTED]",
 		},
-		"/v1/traces":  {string(traceID), "GET /api/stats/:name", "/v2/player", "playercache", "SELECT body FROM blobs WHERE id = $1", "query broke"},
+		"/v1/traces":  {string(traceID), "GET /api/stats/:name", "/v2/player", "timed step", "playercache", "SELECT body FROM blobs WHERE id = $1", "query broke"},
 		"/v1/metrics": {"http.server.request.duration", "http.client.request.duration", "db.client.operation.duration", "skycrypt.cache.lookups", "process.memory.usage"},
 	} {
 		for _, value := range append(values, "skycrypt-backend", "v9.8.7", "0123456", "beta") {

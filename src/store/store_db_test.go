@@ -115,6 +115,39 @@ func TestStoreProfilesRoundTripAndCoopDedupe(t *testing.T) {
 	}
 }
 
+func TestLookupProfileID(t *testing.T) {
+	ctx := testDatabase(t)
+	now := time.Now()
+	both := map[string]string{alice: `{}`, bob: `{}`}
+	store := func(player string, at time.Time, profiles ...string) {
+		t.Helper()
+		if err := storeProfiles(ctx, player, []byte(`{"success":true,"profiles":[`+strings.Join(profiles, ",")+`]}`), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(player, name, want string) {
+		t.Helper()
+		if got, ok := LookupProfileID(ctx, player, name); got != want || ok != (want != "") {
+			t.Errorf("LookupProfileID(%s, %q) = %q, %v, want %q", player, name, got, ok, want)
+		}
+	}
+
+	expect(alice, "Apple", "")
+	store(alice, now, profileJSON(solo, "Banana", "", false, map[string]string{alice: `{}`}), profileJSON(coop, "Apple", "", true, both))
+	store(bob, now, profileJSON(coop, "Kiwi", "", false, both))
+	expect(alice, "apple", coop)
+	expect(alice, "Banana", solo)
+	expect(alice, "Kiwi", "") // Bob's name for the coop.
+	expect(alice, "", coop)
+	expect(bob, "", coop) // None is selected, so the first.
+
+	// Alice left the coop and named a new profile after the same fruit.
+	store(alice, now.Add(time.Minute), profileJSON(ironman, "Apple", "", true, map[string]string{alice: `{}`}))
+	expect(alice, "Apple", ironman)
+	expect(alice, "Banana", "")
+	expect(alice, "", ironman)
+}
+
 func TestStoreProfilesMarksLeftAndDeletedProfiles(t *testing.T) {
 	ctx := testDatabase(t)
 	now := time.Now()

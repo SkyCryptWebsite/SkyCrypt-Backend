@@ -6,6 +6,7 @@ import (
 	"skycrypt/src/api"
 	"skycrypt/src/constants"
 	"skycrypt/src/models"
+	"skycrypt/src/utility"
 	"slices"
 	"sort"
 	"strings"
@@ -20,6 +21,10 @@ func GetProfile(profiles *models.HypixelProfilesResponse, profileId ...string) (
 
 	if len(profileId) > 0 && profileId[0] != "" {
 		targetProfileId := profileId[0]
+		// Hypixel's IDs have dashes; links to profiles don't always.
+		if dashed, ok := utility.DashedUUID(targetProfileId); ok {
+			targetProfileId = dashed
+		}
 		for _, profile := range profiles.Profiles {
 			if strings.EqualFold(profile.ProfileID, targetProfileId) || strings.EqualFold(profile.CuteName, targetProfileId) {
 				return &profile, nil

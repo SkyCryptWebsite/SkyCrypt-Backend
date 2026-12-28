@@ -204,6 +204,17 @@ func (p *pipeline) startClientSpan(ctx context.Context, name string) (context.Co
 	return p.tracer.Start(ctx, name, trace.WithSpanKind(trace.SpanKindClient))
 }
 
+// StartSpan times a step of a recorded request that isn't a call to another service. Call the returned function when the
+// step is done.
+func StartSpan(ctx context.Context, name string) func() {
+	p := current.Load()
+	if p == nil || !trace.SpanFromContext(ctx).IsRecording() {
+		return func() {}
+	}
+	_, span := p.tracer.Start(ctx, name)
+	return func() { span.End() }
+}
+
 func recordError(span trace.Span, err error) {
 	message := scrubIPs(scrub(err.Error()))
 	span.SetStatus(codes.Error, message)
