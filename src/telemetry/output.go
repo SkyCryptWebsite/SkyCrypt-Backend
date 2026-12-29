@@ -141,7 +141,8 @@ func exportLine(line string) {
 	}
 	line = strings.TrimRight(line, "\r\n")
 	line = strings.TrimSpace(ansi.ReplaceAllString(line[strings.LastIndexByte(line, '\r')+1:], ""))
-	if line == "" {
+	// "Returning /api/stats/... in 80ms" is for the console; request_completed already has all of it.
+	if line == "" || strings.HasPrefix(line, "Returning /api/") {
 		return
 	}
 	fields := []zap.Field{zap.String("source", "stdout")}

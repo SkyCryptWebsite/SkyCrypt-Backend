@@ -15,6 +15,7 @@ import (
 	"skycrypt/src/models"
 	"skycrypt/src/security"
 	"skycrypt/src/store"
+	"skycrypt/src/telemetry"
 	"skycrypt/src/utility"
 	"strconv"
 	"strings"
@@ -218,7 +219,10 @@ func fetchProfilesFresh(ctx context.Context, uuid string) (*models.HypixelProfil
 		return &response, err
 	}
 
-	if err := hypixelJSON.Unmarshal(body, &response); err != nil {
+	endParse := telemetry.StartSpan(ctx, "hypixel.parse_profiles")
+	err = hypixelJSON.Unmarshal(body, &response)
+	endParse()
+	if err != nil {
 		return &response, fmt.Errorf("%w: error parsing Hypixel JSON: %v", ErrUpstream, err)
 	}
 
@@ -268,6 +272,10 @@ func GetProfileContext(ctx context.Context, uuid string, profileId ...string) (*
 }
 
 func GetMuseumContext(ctx context.Context, profileId string) (map[string]*skycrypttypes.Museum, error) {
+	// One cache entry for every spelling of the ID.
+	if dashed, ok := utility.DashedUUID(profileId); ok {
+		profileId = dashed
+	}
 	if museum, ok := getMuseumFromCache(ctx, profileId); ok {
 		return museum, nil
 	}
@@ -541,6 +549,7 @@ func getHypixelBody(ctx context.Context, endpoint string, query url.Values) ([]b
 				return nil, fmt.Errorf("%w: Hypixel returned status code %d", ErrUpstream, resp.StatusCode)
 			}
 
+			defer telemetry.StartSpan(ctx, "hypixel.read_body")()
 			return io.ReadAll(resp.Body)
 		}()
 		if readErr != nil {

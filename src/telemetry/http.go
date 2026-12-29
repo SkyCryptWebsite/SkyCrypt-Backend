@@ -22,7 +22,7 @@ import (
 
 var propagator = propagation.TraceContext{}
 
-// RequestMiddleware traces, measures and logs every request.
+// RequestMiddleware traces, measures and logs requests. Fast, successful item images are not logged.
 func RequestMiddleware() fiber.Handler {
 	return func(c fiber.Ctx) error {
 		p := current.Load()
@@ -68,7 +68,14 @@ func RequestMiddleware() fiber.Handler {
 	}
 }
 
+// slowItemRequest is when a successful item image request is worth a log record.
+const slowItemRequest = time.Second
+
 func logRequest(p *pipeline, c fiber.Ctx, ctx context.Context, route string, status int, duration time.Duration, err error) {
+	// Item images were almost half of all exported records. The metrics still count every one.
+	if status < fiber.StatusBadRequest && duration < slowItemRequest && strings.HasPrefix(route, "/api/item/") {
+		return
+	}
 	level := zapcore.InfoLevel
 	if status >= fiber.StatusInternalServerError {
 		level = zapcore.ErrorLevel
@@ -83,6 +90,13 @@ func logRequest(p *pipeline, c fiber.Ctx, ctx context.Context, route string, sta
 		zap.Int("status_code", status),
 		zap.Int64("duration_ms", duration.Milliseconds()),
 		zap.String("user_agent", c.Get(fiber.HeaderUserAgent)),
+	}
+	if cache := c.GetRespHeader("X-SkyCrypt-Backend-Cache"); cache != "" {
+		fields = append(fields, zap.String("cache", cache))
+	}
+	// Set when the response was built from stored data: when that data was fetched from Hypixel.
+	if storedAt := c.GetRespHeader("X-SkyCrypt-Stale"); storedAt != "" {
+		fields = append(fields, zap.String("stored_at", storedAt))
 	}
 	if err != nil {
 		fields = append(fields, zap.Error(err))
@@ -202,6 +216,17 @@ func (p *pipeline) startClientSpan(ctx context.Context, name string) (context.Co
 		return ctx, trace.SpanFromContext(context.Background())
 	}
 	return p.tracer.Start(ctx, name, trace.WithSpanKind(trace.SpanKindClient))
+}
+
+// StartSpan times a step of a recorded request that isn't a call to another service. Call the returned function when the
+// step is done.
+func StartSpan(ctx context.Context, name string) func() {
+	p := current.Load()
+	if p == nil || !trace.SpanFromContext(ctx).IsRecording() {
+		return func() {}
+	}
+	_, span := p.tracer.Start(ctx, name)
+	return func() { span.End() }
 }
 
 func recordError(span trace.Span, err error) {

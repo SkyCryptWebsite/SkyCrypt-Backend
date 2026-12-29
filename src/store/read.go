@@ -102,6 +102,30 @@ func LoadProfiles(ctx context.Context, uuidText string) ([]byte, time.Time, bool
 	return out, oldest, true
 }
 
+// LookupProfileID returns the ID of the profile a player last had under a name such as "Papaya", ignoring case, or of
+// their selected profile for an empty name. Either can have changed since.
+func LookupProfileID(ctx context.Context, playerText, cuteName string) (string, bool) {
+	pool := postgres()
+	player, err := parseUUID(playerText)
+	if pool == nil || err != nil {
+		return "", false
+	}
+
+	var id *[16]byte
+	if cuteName == "" {
+		err = pool.QueryRow(ctx, `SELECT coalesce(selected_profile, profile_ids[1]) FROM players WHERE uuid = $1`, player).Scan(&id)
+	} else {
+		// Names are reused, so only the profiles still in the player's list count.
+		err = pool.QueryRow(ctx, `SELECT m.profile_id FROM players p JOIN profile_members m ON m.player_uuid = p.uuid
+			WHERE p.uuid = $1 AND m.profile_id = ANY(p.profile_ids) AND lower(m.cute_name) = lower($2)
+			ORDER BY array_position(p.profile_ids, m.profile_id) LIMIT 1`, player, cuteName).Scan(&id)
+	}
+	if err != nil || id == nil {
+		return "", false
+	}
+	return dashedUUID(*id), true
+}
+
 // LoadMuseum returns the last stored /v2/skyblock/museum response for a profile.
 func LoadMuseum(ctx context.Context, profileID string) ([]byte, time.Time, bool) {
 	return loadBlob(ctx, profileID, kindMuseum)

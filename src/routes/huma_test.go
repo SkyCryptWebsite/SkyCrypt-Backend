@@ -57,12 +57,12 @@ func TestStoredMaxAgePerRequest(t *testing.T) {
 		path, bot, acceptStored string
 		want                    time.Duration
 	}{
-		{"/api/embed/x", "", "", pageStoredMaxAge},
-		{"/api/embed/x", "true", "", pageStoredMaxAge},
+		{"/api/embed/x", "", "", storedMaxAge},
+		{"/api/embed/x", "true", "", storedMaxAge},
 		{"/api/stats/x", "", "", 0},
-		{"/api/stats/x", "true", "", botStoredMaxAge},
-		{"/api/stats/x", "", "true", pageStoredMaxAge},
-		{"/api/stats/x", "true", "true", pageStoredMaxAge},
+		{"/api/stats/x", "true", "", storedMaxAge},
+		{"/api/stats/x", "", "true", storedMaxAge},
+		{"/api/stats/x", "true", "true", storedMaxAge},
 	} {
 		app := fiber.New()
 		humaAPI := humafiber.New(app, huma.DefaultConfig("test", "1"))
