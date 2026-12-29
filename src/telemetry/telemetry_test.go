@@ -244,6 +244,46 @@ func TestRequestStatus(t *testing.T) {
 	}
 }
 
+func TestSkippedLogs(t *testing.T) {
+	received := newCollector(t)
+	start(t, received.URL)
+
+	app := fiber.New()
+	app.Use(RequestMiddleware())
+	app.Get("/api/item/:itemId", func(c fiber.Ctx) error {
+		if c.Params("itemId") == "MISSING" {
+			return fiber.ErrNotFound
+		}
+		return nil
+	})
+	app.Get("/api/stats/:uuid", func(c fiber.Ctx) error {
+		c.Set("X-SkyCrypt-Backend-Cache", "bypass")
+		c.Set("X-SkyCrypt-Stale", "2026-12-28T10:00:00Z")
+		return nil
+	})
+	for _, path := range []string{"/api/item/FOUND", "/api/item/MISSING", "/api/stats/x"} {
+		if _, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fmt.Println("Returning /api/stats/x in 80ms [CACHED]")
+	Shutdown()
+
+	for _, value := range []string{"/api/item/MISSING", "/api/stats/x", "bypass", "2026-12-28T10:00:00Z"} {
+		if !received.has("/v1/logs", value) {
+			t.Errorf("the logs are missing %q", value)
+		}
+	}
+	for _, value := range []string{"/api/item/FOUND", "Returning /api/"} {
+		if received.has("/v1/logs", value) {
+			t.Errorf("the logs contain %q", value)
+		}
+	}
+	if !received.has("/v1/metrics", "/api/item/:itemId") {
+		t.Error("item requests are missing from the metrics")
+	}
+}
+
 // A collector that accepts connections and never answers is worse than one that refuses them.
 func TestDeadCollector(t *testing.T) {
 	silent, err := net.Listen("tcp", "127.0.0.1:0")
