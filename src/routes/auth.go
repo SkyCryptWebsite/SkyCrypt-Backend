@@ -17,12 +17,9 @@ import (
 
 const apiKeyScheme = "ApiKeyHeader"
 
-// How old stored data may be before Hypixel is asked: for what holds up the frontend's HTML (embeds, and requests with
-// X-Accept-Stored), and for everything else a verified bot loads.
-const (
-	pageStoredMaxAge = 72 * time.Hour
-	botStoredMaxAge  = 24 * time.Hour
-)
+// storedMaxAge is how old stored data may be before Hypixel is asked, for what holds up the frontend's HTML (embeds, and
+// requests with X-Accept-Stored) and for everything a verified bot loads.
+const storedMaxAge = 72 * time.Hour
 
 // requireAPIKey puts op behind apiKeyMiddleware and documents that in the spec, so the two can't disagree.
 func requireAPIKey(humaAPI huma.API, op huma.Operation) huma.Operation {
@@ -62,10 +59,8 @@ func apiKeyMiddleware(ctx huma.Context, next func(huma.Context)) {
 		// Cloudflare adds X-Known-Bot: true for verified bots (Discordbot, Googlebot, ...), and the frontend forwards
 		// the visitor's headers. Only trusted behind the frontend's token, so a direct caller can't set it.
 		state := &api.RequestState{DeferNames: c.Get("X-Defer-Names") == "true"}
-		if strings.HasPrefix(ctx.Operation().Path, "/api/embed/") || c.Get("X-Accept-Stored") == "true" {
-			state.StoredMaxAge = pageStoredMaxAge
-		} else if c.Get("X-Known-Bot") == "true" {
-			state.StoredMaxAge = botStoredMaxAge
+		if strings.HasPrefix(ctx.Operation().Path, "/api/embed/") || c.Get("X-Accept-Stored") == "true" || c.Get("X-Known-Bot") == "true" {
+			state.StoredMaxAge = storedMaxAge
 		}
 		next(huma.WithContext(ctx, api.WithRequestState(ctx.Context(), state)))
 		return
