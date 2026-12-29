@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"slices"
 	"testing"
 
 	"skycrypt/src/models"
@@ -43,5 +44,19 @@ func TestSingleArmorPieceNamesTheSet(t *testing.T) {
 	}
 	if len(got.Armor) != 4 || got.Armor[3].DisplayName != boots.DisplayName {
 		t.Fatalf("armor = %+v", got.Armor)
+	}
+}
+
+func TestTypePrefixesKeepTheWeaponCategories(t *testing.T) {
+	for line, rarity := range map[string]string{
+		"§6§lLEGENDARY SWORD":                       "legendary",
+		"§6§lLEGENDARY DUNGEON SWORD":               "legendary",
+		"§6§lLEGENDARY SLAYER SWORD":                "legendary",
+		"§d§l§ka§r §d§lMYTHIC SLAYER SWORD §d§l§ka": "mythic",
+	} {
+		got := ParseItemTypeFromLore([]string{"§7Damage: §c+100", "", line})
+		if got.Rarity != rarity || !slices.Equal(got.Categories, []string{"weapon", "sword"}) {
+			t.Errorf("%s: got %+v, want a %s sword", line, got, rarity)
+		}
 	}
 }

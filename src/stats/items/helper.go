@@ -21,7 +21,7 @@ var rarityPattern = func() *regexp.Regexp {
 	}
 
 	raritiesStr := strings.Join(upperRarities, "|")
-	pattern := `^(?:a )?(?:SHINY )?(?:(` + raritiesStr + `) ?)?(?:DUNGEON )?([A-Z ]+)?(?:a)?$`
+	pattern := `^(?:a )?(?:SHINY )?(?:(` + raritiesStr + `) ?)?(?:DUNGEON |SLAYER )?([A-Z ]+)?(?:a)?$`
 	return regexp.MustCompile(pattern)
 }()
 

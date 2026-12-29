@@ -5,8 +5,10 @@ import (
 	"skycrypt/src/api"
 	"skycrypt/src/models"
 	"skycrypt/src/stats"
+	"skycrypt/src/store"
 	"skycrypt/src/utility"
 	"strings"
+	"time"
 
 	skycrypttypes "github.com/SkyCryptWebsite/SkyCrypt-Types"
 	"golang.org/x/sync/errgroup"
@@ -58,13 +60,40 @@ func (d *profileData) Museum() *skycrypttypes.Museum {
 	return d.Museums[d.Mowojang.UUID]
 }
 
+// guessTimeout bounds the lookup in guessProfileID. Without a guess the museum waits for the profile.
+const guessTimeout = 250 * time.Millisecond
+
+// lookupProfileID is a variable for the tests.
+var lookupProfileID = store.LookupProfileID
+
+// guessProfileID returns the ID of the profile a request most likely means before Hypixel's answer says so, or "". A
+// profile ID is taken as given; a name such as "Papaya" or the selected profile is what it was last time.
+func guessProfileID(ctx context.Context, uuid string, profileId string) string {
+	if id, ok := utility.DashedUUID(profileId); ok {
+		return id
+	}
+	ctx, cancel := context.WithTimeout(ctx, guessTimeout)
+	defer cancel()
+	if profileId == "" {
+		if id := getCachedSelectedProfileID(ctx, uuid); id != "" {
+			return id
+		}
+	}
+	id, _ := lookupProfileID(ctx, uuid, profileId)
+	return id
+}
+
+// sameProfileID compares two profile IDs in any spelling.
+func sameProfileID(a, b string) bool {
+	return strings.EqualFold(strings.ReplaceAll(a, "-", ""), strings.ReplaceAll(b, "-", ""))
+}
+
 // loadProfileData fetches the profile for an already resolved player, along with the parts asked for, in parallel.
-// An empty profileId means the selected profile. When the museum is wanted it starts before the profile is known
-// where it can: straight away for a profile UUID, or from the last selected profile otherwise.
+// An empty profileId means the selected profile. When the museum is wanted, it is fetched alongside the profile for the
+// profile this most likely is (see guessProfileID), and again in the rare case that the guess was wrong.
 func loadProfileData(ctx context.Context, mowojang *models.MowojangResponse, profileId string, parts profileParts) (*profileData, error) {
 	data := &profileData{Mowojang: mowojang}
 	uuid := mowojang.UUID
-	isProfileUUID := utility.IsUUID(profileId)
 	g, groupCtx := errgroup.WithContext(ctx)
 
 	var resolveErr error
@@ -96,29 +125,21 @@ func loadProfileData(ctx context.Context, mowojang *models.MowojangResponse, pro
 	}
 
 	type museumResult struct {
-		profileID string
-		museum    map[string]*skycrypttypes.Museum
-		err       error
+		museums map[string]*skycrypttypes.Museum
+		err     error
 	}
-	var selectedMuseumCh chan museumResult
-
-	if parts.museum && isProfileUUID {
+	guessedID := make(chan string, 1)
+	guessedMuseum := make(chan museumResult, 1)
+	if parts.museum {
 		g.Go(func() error {
-			var err error
-			data.Museums, err = api.GetMuseumContext(groupCtx, profileId)
-			return err
+			id := guessProfileID(groupCtx, uuid, profileId)
+			guessedID <- id
+			if id != "" {
+				museums, err := api.GetMuseumContext(groupCtx, id)
+				guessedMuseum <- museumResult{museums: museums, err: err}
+			}
+			return nil
 		})
-	}
-
-	if parts.museum && profileId == "" {
-		if cachedProfileID := getCachedSelectedProfileID(ctx, uuid); cachedProfileID != "" {
-			selectedMuseumCh = make(chan museumResult, 1)
-			g.Go(func() error {
-				museum, err := api.GetMuseumContext(groupCtx, cachedProfileID)
-				selectedMuseumCh <- museumResult{profileID: cachedProfileID, museum: museum, err: err}
-				return nil
-			})
-		}
 	}
 
 	if parts.player {
@@ -144,15 +165,13 @@ func loadProfileData(ctx context.Context, mowojang *models.MowojangResponse, pro
 			cacheSelectedProfileID(groupCtx, uuid, data.Profile.ProfileID)
 		}
 
-		if !parts.museum || isProfileUUID {
+		if !parts.museum {
 			return nil
 		}
-		if selectedMuseumCh != nil {
-			result := <-selectedMuseumCh
-			if result.err == nil && result.profileID == data.Profile.ProfileID {
-				data.Museums = result.museum
-				return nil
-			}
+		if id := <-guessedID; id != "" && sameProfileID(id, data.Profile.ProfileID) {
+			result := <-guessedMuseum
+			data.Museums = result.museums
+			return result.err
 		}
 		data.Museums, err = api.GetMuseumContext(groupCtx, data.Profile.ProfileID)
 		return err

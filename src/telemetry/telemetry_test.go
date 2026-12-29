@@ -153,6 +153,7 @@ func TestExport(t *testing.T) {
 			return err
 		}
 		_ = res.Body.Close()
+		StartSpan(ctx, "timed step")()
 
 		_ = RedisHook().ProcessHook(func(context.Context, redis.Cmder) error { return redis.Nil })(ctx, redis.NewStringCmd(ctx, "get", "playercache:private-name"))
 		queryCtx := PostgresTracer{}.TraceQueryStart(ctx, nil, pgx.TraceQueryStartData{SQL: "SELECT body\n\tFROM blobs WHERE id = $1", Args: []any{"private-argument"}})
@@ -181,7 +182,7 @@ func TestExport(t *testing.T) {
 			"debug_record", "request_completed", string(traceID), "[STORE] could not store a thing from [IP]", "half a line, then the rest",
 			"from the log package", "bad [REDACTED]", "apikey:verify:[REDACTED]",
 		},
-		"/v1/traces":  {string(traceID), "GET /api/stats/:name", "/v2/player", "playercache", "SELECT body FROM blobs WHERE id = $1", "query broke"},
+		"/v1/traces":  {string(traceID), "GET /api/stats/:name", "/v2/player", "timed step", "playercache", "SELECT body FROM blobs WHERE id = $1", "query broke"},
 		"/v1/metrics": {"http.server.request.duration", "http.client.request.duration", "db.client.operation.duration", "skycrypt.cache.lookups", "process.memory.usage"},
 	} {
 		for _, value := range append(values, "skycrypt-backend", "v9.8.7", "0123456", "beta") {
@@ -240,6 +241,46 @@ func TestRequestStatus(t *testing.T) {
 	}
 	if received.has("/v1/metrics", "/no/such/route") || !received.has("/v1/metrics", "unmatched") {
 		t.Error("an unknown path became a metric attribute")
+	}
+}
+
+func TestSkippedLogs(t *testing.T) {
+	received := newCollector(t)
+	start(t, received.URL)
+
+	app := fiber.New()
+	app.Use(RequestMiddleware())
+	app.Get("/api/item/:itemId", func(c fiber.Ctx) error {
+		if c.Params("itemId") == "MISSING" {
+			return fiber.ErrNotFound
+		}
+		return nil
+	})
+	app.Get("/api/stats/:uuid", func(c fiber.Ctx) error {
+		c.Set("X-SkyCrypt-Backend-Cache", "bypass")
+		c.Set("X-SkyCrypt-Stale", "2026-12-28T10:00:00Z")
+		return nil
+	})
+	for _, path := range []string{"/api/item/FOUND", "/api/item/MISSING", "/api/stats/x"} {
+		if _, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fmt.Println("Returning /api/stats/x in 80ms [CACHED]")
+	Shutdown()
+
+	for _, value := range []string{"/api/item/MISSING", "/api/stats/x", "bypass", "2026-12-28T10:00:00Z"} {
+		if !received.has("/v1/logs", value) {
+			t.Errorf("the logs are missing %q", value)
+		}
+	}
+	for _, value := range []string{"/api/item/FOUND", "Returning /api/"} {
+		if received.has("/v1/logs", value) {
+			t.Errorf("the logs contain %q", value)
+		}
+	}
+	if !received.has("/v1/metrics", "/api/item/:itemId") {
+		t.Error("item requests are missing from the metrics")
 	}
 }
 
